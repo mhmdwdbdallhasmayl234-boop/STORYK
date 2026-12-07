@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - "capacitor-source.zip.b64"
+      - "capacitor-source.zip"
       - ".github/workflows/build-storyk-capacitor.yml"
 
 permissions:
@@ -33,7 +33,7 @@ jobs:
 
       - name: Restore original STORYK web app
         run: |
-          base64 --decode capacitor-source.zip.b64 > /tmp/storyk-source.zip
+          cp capacitor-source.zip /tmp/storyk-source.zip
           mkdir -p capacitor-app
           unzip -q /tmp/storyk-source.zip -d capacitor-app
           test -f capacitor-app/www/index.html
