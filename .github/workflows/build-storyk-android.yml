@@ -31,6 +31,8 @@ jobs:
           unzip -q STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
           test -d storyk_native
           python3 android-patches/apply-ui-patch.py
+          python3 -m py_compile android-patches/apply-cloudflare-patch.py
+          node --check cloudflare/worker/scripts/publish-content.mjs
 
       - name: Validate one-time Cloudflare secrets
         env:
@@ -47,9 +49,11 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Install Cloudflare Worker dependencies
+      - name: Install and type-check Cloudflare Worker
         working-directory: cloudflare/worker
-        run: npm install --no-audit --no-fund
+        run: |
+          npm install --no-audit --no-fund
+          npm run typecheck
 
       - name: Deploy Cloudflare API and publish STORYK content
         id: cloudflare
