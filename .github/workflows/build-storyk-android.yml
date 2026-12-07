@@ -103,6 +103,7 @@ jobs:
           API_BASE="https://storyk-api.$SUBDOMAIN.workers.dev"
           node scripts/publish-content.mjs ../../storyk_native/app/src/main/assets/storyk_data.json "$API_BASE" "$STORYK_ADMIN_TOKEN"
           curl -fsS "$API_BASE/api/v1/health" | jq -e '.ok == true'
+          curl -fsS "$API_BASE/api/v1/bootstrap" | jq -e '.categories | length > 0 and (.statuses | length > 0) and (.photoStatuses | length > 0)'
           echo "api_base=$API_BASE" >> "$GITHUB_OUTPUT"
 
       - name: Apply Android Cloudflare sync patch
