@@ -1,0 +1,1 @@
+Patch source is generated in the active workspace; file bytes are not directly readable through this call.
