@@ -6,6 +6,7 @@ on:
     paths:
       - 'STORYK-ANDROID-NATIVE-V24-VALIDATED.zip'
       - '.github/workflows/build-storyk-android.yml'
+      - 'android-patches/apply-ui-patch.py'
 
 permissions:
   contents: read
@@ -26,6 +27,7 @@ jobs:
         run: |
           unzip -q STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
           test -d storyk_native
+          python3 android-patches/apply-ui-patch.py
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
