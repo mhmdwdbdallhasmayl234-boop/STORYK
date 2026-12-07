@@ -83,6 +83,7 @@ async function importContent(request: Request, env: Env): Promise<Response> {
   await env.DB.batch([
     env.DB.prepare("INSERT OR REPLACE INTO app_meta (key, value) VALUES ('active_version', ?)").bind(version),
     env.DB.prepare("INSERT OR REPLACE INTO app_meta (key, value) VALUES ('updated_at', ?)").bind(updatedAt),
+    env.DB.prepare("DELETE FROM content_items WHERE version <> ?").bind(version),
   ]);
   return json({ ok: true, version, updatedAt, counts: { categories: data.categories.length, statuses: data.statuses.length, photoStatuses: data.photoStatuses.length } });
 }
