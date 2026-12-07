@@ -5,8 +5,9 @@ on:
   push:
     paths:
       - 'STORYK-ANDROID-NATIVE-V24-VALIDATED.zip'
-      - '.github/workflows/build-storyk-android.yml'
       - 'android-patches/apply-ui-patch.py'
+      - 'android-patches/apply-cloudflare-patch.py'
+      - 'cloudflare/**'
 
 concurrency:
   group: storyk-native-android-build
@@ -32,6 +33,75 @@ jobs:
           unzip -q STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
           test -d storyk_native
           python3 android-patches/apply-ui-patch.py
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Cloudflare Worker dependencies
+        working-directory: cloudflare/worker
+        run: npm install --no-audit --no-fund
+
+      - name: Deploy Cloudflare API and publish STORYK content
+        id: cloudflare
+        working-directory: cloudflare/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          STORYK_ADMIN_TOKEN: ${{ secrets.STORYK_ADMIN_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          test -n "$STORYK_ADMIN_TOKEN"
+
+          API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          DB_LIST="$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/d1/database?per_page=100")"
+          DB_ID="$(printf '%s' "$DB_LIST" | jq -r '.result[]? | select(.name == "storyk-db") | .uuid' | head -n 1)"
+          if [ -z "$DB_ID" ]; then
+            CREATED="$(curl -fsS -X POST "$API/d1/database" \
+              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              -H "Content-Type: application/json" \
+              --data '{"name":"storyk-db"}')"
+            DB_ID="$(printf '%s' "$CREATED" | jq -r '.result.uuid // empty')"
+          fi
+          test -n "$DB_ID"
+
+          SUBDOMAIN_JSON="$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/workers/subdomain")"
+          SUBDOMAIN="$(printf '%s' "$SUBDOMAIN_JSON" | jq -r '.result.subdomain // empty')"
+          if [ -z "$SUBDOMAIN" ]; then
+            echo "Cloudflare workers.dev subdomain is not enabled for this account. Enable it once in Workers & Pages, then rerun." >&2
+            exit 1
+          fi
+
+          cat > wrangler.toml <<EOF
+          name = "storyk-api"
+          main = "src/index.ts"
+          compatibility_date = "2026-12-01"
+          workers_dev = true
+
+          [[d1_databases]]
+          binding = "DB"
+          database_name = "storyk-db"
+          database_id = "$DB_ID"
+          migrations_dir = "migrations"
+          EOF
+
+          npx wrangler d1 migrations apply storyk-db --remote --yes
+          printf '%s' "$STORYK_ADMIN_TOKEN" | npx wrangler secret put ADMIN_TOKEN
+          npx wrangler deploy
+
+          API_BASE="https://storyk-api.$SUBDOMAIN.workers.dev"
+          node scripts/publish-content.mjs ../../storyk_native/app/src/main/assets/storyk_data.json "$API_BASE" "$STORYK_ADMIN_TOKEN"
+          curl -fsS "$API_BASE/api/v1/health" | jq -e '.ok == true'
+          echo "api_base=$API_BASE" >> "$GITHUB_OUTPUT"
+
+      - name: Apply Android Cloudflare sync patch
+        working-directory: .
+        env:
+          STORYK_API_BASE_URL: ${{ steps.cloudflare.outputs.api_base }}
+        run: python3 android-patches/apply-cloudflare-patch.py
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
