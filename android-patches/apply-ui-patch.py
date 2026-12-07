@@ -63,4 +63,23 @@ new='''                Column(Modifier.fillMaxWidth().background(Ink).padding(st
 if old not in s: raise SystemExit("home header marker missing")
 s=s.replace(old,new,1)
 s=s.replace('"settings" -> "إعدادات التطبيق"; else -> "استوديو تصاميمك"','"settings" -> "إعدادات التطبيق"; "categories" -> "أقسام استوريك"; else -> "استوديو تصاميمك"')
+
+# Layout and usability hardening for compact Android screens.
+s=s.replace('prefs.getBoolean("dark_mode", false)', 'prefs.getBoolean("dark_mode", true)', 1)
+if 'import androidx.compose.foundation.verticalScroll' not in s:
+    s=s.replace('import androidx.compose.foundation.horizontalScroll\\n', 'import androidx.compose.foundation.horizontalScroll\\nimport androidx.compose.foundation.verticalScroll\\n', 1)
+s=s.replace('Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {', 'Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {', 1)
+s=s.replace('LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { items(filteredPhotos', 'LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { items(filteredPhotos', 1)
+s=s.replace('else LazyColumn(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {', 'else LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {', 1)
+s=s.replace('else LazyColumn(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {', 'else LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {', 1)
+s=s.replace('if (visible.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center)', 'if (visible.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center)', 1)
+s=s.replace('Text(c.name, color = if (darkMode && !active) Color.White else Ink, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, maxLines = 1)', 'Text(c.name, color = if (darkMode && !active) Color.White else Ink, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, maxLines = 2, textAlign = TextAlign.Center, lineHeight = 13.sp)', 1)
+s=s.replace('Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) { listOf("سودانية", "عربية فصحى", "بيضاء بسيطة").forEach', 'Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) { listOf("سودانية", "عربية فصحى", "بيضاء بسيطة").forEach', 1)
+s=s.replace('Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) { listOf("هادئ", "عميق", "قوي", "مرح", "متفائل").forEach', 'Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) { listOf("هادئ", "عميق", "قوي", "مرح", "متفائل").forEach', 1)
+# Keep five primary destinations in the bottom bar; move favorites to the top bar.
+s=s.replace('''                TextButton(onClick = { page = "settings"; showFavorites = false }) { Text("⚙", color = Color.White, fontSize = 22.sp) }''', '''                IconButton(onClick = { page = "statuses"; showFavorites = true; selected = "all"; query = "" }) { Icon(Icons.Default.FavoriteBorder, contentDescription = "المفضلة", tint = Color.White) }
+                TextButton(onClick = { page = "settings"; showFavorites = false }) { Text("⚙", color = Color.White, fontSize = 22.sp) }''', 1)
+s=s.replace('''                NavigationBarItem(selected = showFavorites, onClick = { page = "statuses"; showFavorites = true; selected = "all"; query = "" }, icon = { Icon(Icons.Default.FavoriteBorder, null) }, label = { Text("المفضلة") })''', '', 1)
+p.write_text(s, encoding="utf-8")
+
 p.write_text(s, encoding="utf-8")
