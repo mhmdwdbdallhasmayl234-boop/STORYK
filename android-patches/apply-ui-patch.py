@@ -93,4 +93,31 @@ missing = [line for line in imports if line not in s]
 if missing:
     s = s.replace(package_line, package_line + "\n" + "\n".join(missing), 1)
 
+
+# Give each selected category a dedicated detail view with a predictable back route.
+s = s.replace(
+    'BackHandler(enabled = page != "statuses" || showFavorites) { page = "statuses"; showFavorites = false; selected = "all" }',
+    'BackHandler(enabled = page != "statuses" || showFavorites || selected != "all") { if (page == "statuses" && selected != "all" && !showFavorites) { page = "categories"; selected = "all" } else { page = "statuses"; showFavorites = false; selected = "all" } }',
+    1
+)
+s = s.replace(
+    'Text(when (page) { "statuses" -> "حالات تعبّر عنك"; "photos" -> "معرض الصور والتصاميم"; "writer" -> "مساعد كتابة الحالات"; "settings" -> "إعدادات التطبيق"; "categories" -> "أقسام استوريك"; else -> "استوديو تصاميمك" }, color = Color(0xFFB9C8D5), fontSize = 12.sp)',
+    'Text(when (page) { "statuses" -> if (selected != "all" && !showFavorites) categories.firstOrNull { it.id == selected }?.name ?: "حالات تعبّر عنك" else "حالات تعبّر عنك"; "photos" -> "معرض الصور والتصاميم"; "writer" -> "مساعد كتابة الحالات"; "settings" -> "إعدادات التطبيق"; "categories" -> "أقسام استوريك"; else -> "استوديو تصاميمك" }, color = Color(0xFFB9C8D5), fontSize = 12.sp)',
+    1
+)
+s = s.replace(
+    '                Column(Modifier.fillMaxWidth().background(Ink).padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = 4.dp)) {',
+    '                if (selected != "all" && !showFavorites) { Row(Modifier.fillMaxWidth().background(Ink).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) { TextButton(onClick = { page = "categories"; selected = "all" }) { Text("← الأقسام", color = Color(0xFFE4C477), fontWeight = FontWeight.Bold) }; Spacer(Modifier.weight(1f)); Text(categories.firstOrNull { it.id == selected }?.name ?: "القسم", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold) } } else Column(Modifier.fillMaxWidth().background(Ink).padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = 4.dp)) {',
+    1
+)
+s = s.replace('if (!showFavorites && dailyStatus != null) {', 'if (!showFavorites && selected == "all" && dailyStatus != null) {', 1)
+s = s.replace('if (!showFavorites) {\\n                    val categoryCounts', 'if (!showFavorites && selected == "all") {\\n                    val categoryCounts', 1)
+# Prevent the Android launch window from flashing white while local JSON is loaded.
+styles = Path("storyk_native/app/src/main/res/values/styles.xml")
+if styles.exists():
+    st = styles.read_text(encoding="utf-8")
+    if "android:windowBackground" not in st:
+        st = st.replace('<item name="android:fontFamily">sans</item>', '<item name="android:fontFamily">sans</item><item name="android:windowBackground">#101827</item>', 1)
+    styles.write_text(st, encoding="utf-8")
+
 p.write_text(s, encoding="utf-8")
