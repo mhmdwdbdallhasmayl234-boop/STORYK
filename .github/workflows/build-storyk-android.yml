@@ -6,8 +6,6 @@ on:
     paths:
       - 'STORYK-ANDROID-NATIVE-V24-VALIDATED.zip'
       - 'android-patches/apply-ui-patch.py'
-      - 'android-patches/apply-cloudflare-patch.py'
-      - 'cloudflare/**'
 
 concurrency:
   group: storyk-native-android-build
