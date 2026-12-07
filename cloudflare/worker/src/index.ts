@@ -29,11 +29,17 @@ async function currentVersion(db: D1Database): Promise<{ version: string; update
 }
 
 async function bootstrap(request: Request, env: Env): Promise<Response> {
+  const cacheKey = new Request(new URL("/api/v1/bootstrap", request.url).toString());
+  const cached = await caches.default.match(cacheKey);
+  if (cached) {
+    const cachedEtag = cached.headers.get("etag") || "";
+    if (request.headers.get("if-none-match") === cachedEtag) {
+      return new Response(null, { status: 304, headers: { etag: cachedEtag, "cache-control": "public, max-age=60" } });
+    }
+    return cached;
+  }
   const meta = await currentVersion(env.DB);
   const etag = '"' + meta.version + '"';
-  if (request.headers.get("if-none-match") === etag) {
-    return new Response(null, { status: 304, headers: { etag, "cache-control": "no-cache" } });
-  }
   const result = await env.DB.prepare(
     "SELECT kind, payload_json FROM content_items WHERE version = ? ORDER BY kind, sort_order, item_id"
   ).bind(meta.version).all<{kind:string;payload_json:string}>();
@@ -47,10 +53,15 @@ async function bootstrap(request: Request, env: Env): Promise<Response> {
     ',"categories":[' + grouped.categories.join(",") + ']' +
     ',"statuses":[' + grouped.statuses.join(",") + ']' +
     ',"photoStatuses":[' + grouped.photoStatuses.join(",") + ']}';
-  return new Response(body, {
+  const response = new Response(body, {
     status: 200,
-    headers: { "content-type": "application/json; charset=utf-8", etag, "cache-control": "no-cache" },
+    headers: { "content-type": "application/json; charset=utf-8", etag, "cache-control": "public, max-age=60" },
   });
+  await caches.default.put(cacheKey, response.clone());
+  if (request.headers.get("if-none-match") === etag) {
+    return new Response(null, { status: 304, headers: { etag, "cache-control": "public, max-age=60" } });
+  }
+  return response;
 }
 
 function authorized(request: Request, env: Env): boolean {
@@ -125,6 +136,7 @@ async function commitImport(request: Request, env: Env): Promise<Response> {
     env.DB.prepare("DELETE FROM content_items WHERE version <> ?").bind(String(data.version)),
     env.DB.prepare("DELETE FROM app_meta WHERE key LIKE 'staging_%'"),
   ]);
+  await caches.default.delete(new Request(new URL("/api/v1/bootstrap", request.url).toString()));
   return json({ ok: true, version: String(data.version), updatedAt, counts: expected });
 }
 
