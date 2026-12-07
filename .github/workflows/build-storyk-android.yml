@@ -8,6 +8,10 @@ on:
       - '.github/workflows/build-storyk-android.yml'
       - 'android-patches/apply-ui-patch.py'
 
+concurrency:
+  group: storyk-native-android-build
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
