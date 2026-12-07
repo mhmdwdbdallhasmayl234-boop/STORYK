@@ -41,8 +41,8 @@ private fun loadStorykData(context: Context): JSONObject {
         try {
             connection = (URL(STORYK_API_BASE_URL.trimEnd('/') + "/api/v1/bootstrap").openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = 2500
-                readTimeout = 8000
+                connectTimeout = 1200
+                readTimeout = 4500
                 setRequestProperty("Accept", "application/json")
                 prefs.getString("storyk_cloud_etag", null)?.takeIf { it.isNotBlank() }?.let {
                     setRequestProperty("If-None-Match", it)
