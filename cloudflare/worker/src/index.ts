@@ -37,55 +37,95 @@ async function bootstrap(request: Request, env: Env): Promise<Response> {
   const result = await env.DB.prepare(
     "SELECT kind, payload_json FROM content_items WHERE version = ? ORDER BY kind, sort_order, item_id"
   ).bind(meta.version).all<{kind:string;payload_json:string}>();
-  const payload: Record<string, unknown[]> = { categories: [], statuses: [], photoStatuses: [] };
+  const grouped: Record<string, string[]> = { categories: [], statuses: [], photoStatuses: [] };
   for (const row of result.results) {
-    const key = row.kind === "photoStatuses" ? "photoStatuses" : row.kind;
-    if (!payload[key]) continue;
-    (payload[key] as unknown[]).push(JSON.parse(row.payload_json));
+    const target = grouped[row.kind];
+    if (target) target.push(row.payload_json);
   }
-  return json({
-    app: "STORYK",
-    brand: "استوريك",
-    version: meta.version,
-    updatedAt: meta.updatedAt,
-    language: "ar",
-    ...payload,
-  }, 200, { etag, "cache-control": "no-cache" });
+  const body = '{"app":"STORYK","brand":"استوريك","version":' + JSON.stringify(meta.version) +
+    ',"updatedAt":' + JSON.stringify(meta.updatedAt) + ',"language":"ar"' +
+    ',"categories":[' + grouped.categories.join(",") + ']' +
+    ',"statuses":[' + grouped.statuses.join(",") + ']' +
+    ',"photoStatuses":[' + grouped.photoStatuses.join(",") + ']}';
+  return new Response(body, {
+    status: 200,
+    headers: { "content-type": "application/json; charset=utf-8", etag, "cache-control": "no-cache" },
+  });
 }
 
-async function importContent(request: Request, env: Env): Promise<Response> {
-  const auth = request.headers.get("authorization") || "";
-  if (!env.ADMIN_TOKEN || auth !== `Bearer ${env.ADMIN_TOKEN}`) return json({ error: "unauthorized" }, 401);
-  let data: any;
-  try { data = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
-  if (!Array.isArray(data.categories) || !Array.isArray(data.statuses) || !Array.isArray(data.photoStatuses)) {
-    return json({ error: "expected categories, statuses and photoStatuses arrays" }, 400);
-  }
-  if (data.categories.length > 100 || data.statuses.length > 20000 || data.photoStatuses.length > 10000) {
-    return json({ error: "content_limit_exceeded" }, 413);
-  }
-  const version = String(data.version || new Date().toISOString());
-  const updatedAt = new Date().toISOString();
-  const entries: Array<{kind:string;id:string;sort:number;payload:string}> = [];
-  for (const [kind, list] of [["categories", data.categories], ["statuses", data.statuses], ["photoStatuses", data.photoStatuses]] as const) {
-    for (let i = 0; i < list.length; i++) {
-      const item = list[i];
-      if (!item || item.id === undefined) return json({ error: `invalid_item_${kind}_${i}` }, 400);
-      entries.push({ kind, id: String(item.id), sort: i, payload: JSON.stringify(item) });
-    }
-  }
-  const statements = entries.map((item) => env.DB.prepare(
-    "INSERT OR REPLACE INTO content_items (version, kind, item_id, sort_order, payload_json) VALUES (?, ?, ?, ?, ?)"
-  ).bind(version, item.kind, item.id, item.sort, item.payload));
-  for (let i = 0; i < statements.length; i += 40) {
-    await env.DB.batch(statements.slice(i, i + 40));
+function authorized(request: Request, env: Env): boolean {
+  return Boolean(env.ADMIN_TOKEN) && request.headers.get("authorization") === `Bearer ${env.ADMIN_TOKEN}`;
+}
+
+async function readJson(request: Request): Promise<any | null> {
+  try { return await request.json(); } catch { return null; }
+}
+
+async function startImport(request: Request, env: Env): Promise<Response> {
+  if (!authorized(request, env)) return json({ error: "unauthorized" }, 401);
+  const data = await readJson(request);
+  if (!data || !data.version || !data.counts) return json({ error: "invalid_import_manifest" }, 400);
+  const counts = data.counts;
+  for (const key of ["categories", "statuses", "photoStatuses"]) {
+    if (!Number.isInteger(counts[key]) || counts[key] < 0) return json({ error: "invalid_counts" }, 400);
   }
   await env.DB.batch([
-    env.DB.prepare("INSERT OR REPLACE INTO app_meta (key, value) VALUES ('active_version', ?)").bind(version),
-    env.DB.prepare("INSERT OR REPLACE INTO app_meta (key, value) VALUES ('updated_at', ?)").bind(updatedAt),
-    env.DB.prepare("DELETE FROM content_items WHERE version <> ?").bind(version),
+    env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) VALUES ('staging_version', ?)").bind(String(data.version)),
+    env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) VALUES ('staging_categories', ?)").bind(String(counts.categories)),
+    env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) VALUES ('staging_statuses', ?)").bind(String(counts.statuses)),
+    env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) VALUES ('staging_photoStatuses', ?)").bind(String(counts.photoStatuses)),
+    env.DB.prepare("DELETE FROM content_items WHERE version = ?").bind(String(data.version)),
   ]);
-  return json({ ok: true, version, updatedAt, counts: { categories: data.categories.length, statuses: data.statuses.length, photoStatuses: data.photoStatuses.length } });
+  return json({ ok: true, version: String(data.version), expected: counts });
+}
+
+async function importChunk(request: Request, env: Env): Promise<Response> {
+  if (!authorized(request, env)) return json({ error: "unauthorized" }, 401);
+  const data = await readJson(request);
+  const allowed = ["categories", "statuses", "photoStatuses"];
+  if (!data || !data.version || !allowed.includes(data.kind) || !Array.isArray(data.items) || data.items.length > 100) {
+    return json({ error: "invalid_chunk" }, 400);
+  }
+  const staging = await env.DB.prepare("SELECT value FROM app_meta WHERE key='staging_version'").first<{value:string}>();
+  if (!staging || staging.value !== String(data.version)) return json({ error: "staging_version_mismatch" }, 409);
+  const statements = [];
+  for (let i = 0; i < data.items.length; i++) {
+    const item = data.items[i];
+    if (!item || item.id === undefined) return json({ error: `invalid_item_${i}` }, 400);
+    statements.push(env.DB.prepare(
+      "INSERT OR REPLACE INTO content_items(version,kind,item_id,sort_order,payload_json) VALUES(?,?,?,?,?)"
+    ).bind(String(data.version), data.kind, String(item.id), Number(data.offset || 0) + i, JSON.stringify(item)));
+  }
+  for (let i = 0; i < statements.length; i += 40) await env.DB.batch(statements.slice(i, i + 40));
+  return json({ ok: true, kind: data.kind, received: data.items.length });
+}
+
+async function commitImport(request: Request, env: Env): Promise<Response> {
+  if (!authorized(request, env)) return json({ error: "unauthorized" }, 401);
+  const data = await readJson(request);
+  const staging = await env.DB.prepare("SELECT value FROM app_meta WHERE key='staging_version'").first<{value:string}>();
+  if (!data?.version || !staging || staging.value !== String(data.version)) return json({ error: "staging_version_mismatch" }, 409);
+  const rows = await env.DB.prepare(
+    "SELECT kind, COUNT(*) AS total FROM content_items WHERE version=? GROUP BY kind"
+  ).bind(String(data.version)).all<{kind:string;total:number}>();
+  const actual = Object.fromEntries(rows.results.map((row) => [row.kind, row.total]));
+  const expectedRows = await env.DB.prepare(
+    "SELECT key,value FROM app_meta WHERE key IN ('staging_categories','staging_statuses','staging_photoStatuses')"
+  ).all<{key:string;value:string}>();
+  const expected = Object.fromEntries(expectedRows.results.map((row) => [row.key.replace("staging_", ""), Number(row.value)]));
+  for (const kind of ["categories", "statuses", "photoStatuses"]) {
+    if ((actual[kind] || 0) !== (expected[kind] || 0)) {
+      return json({ error: "content_count_mismatch", kind, expected: expected[kind] || 0, actual: actual[kind] || 0 }, 409);
+    }
+  }
+  const updatedAt = new Date().toISOString();
+  await env.DB.batch([
+    env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) VALUES ('active_version', ?)").bind(String(data.version)),
+    env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) VALUES ('updated_at', ?)").bind(updatedAt),
+    env.DB.prepare("DELETE FROM content_items WHERE version <> ?").bind(String(data.version)),
+    env.DB.prepare("DELETE FROM app_meta WHERE key LIKE 'staging_%'"),
+  ]);
+  return json({ ok: true, version: String(data.version), updatedAt, counts: expected });
 }
 
 export default {
@@ -99,8 +139,12 @@ export default {
         response = json({ ok: true, service: "STORYK API", version: meta.version, updatedAt: meta.updatedAt });
       } else if (request.method === "GET" && ["/api/v1/bootstrap", "/api/v1/content"].includes(url.pathname)) {
         response = await bootstrap(request, env);
-      } else if (request.method === "POST" && url.pathname === "/api/v1/admin/import") {
-        response = await importContent(request, env);
+      } else if (request.method === "POST" && url.pathname === "/api/v1/admin/import/start") {
+        response = await startImport(request, env);
+      } else if (request.method === "POST" && url.pathname === "/api/v1/admin/import/chunk") {
+        response = await importChunk(request, env);
+      } else if (request.method === "POST" && url.pathname === "/api/v1/admin/import/commit") {
+        response = await commitImport(request, env);
       } else {
         response = json({ error: "not_found" }, 404);
       }
