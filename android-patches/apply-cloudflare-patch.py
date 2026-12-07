@@ -1,6 +1,7 @@
 from pathlib import Path
 import os
 import json
+import re
 
 project = Path("storyk_native")
 source = project / "app/src/main/java/com/storyk/app/MainActivity.kt"
@@ -93,4 +94,13 @@ if "private fun loadStorykData(context: Context)" not in s:
     s = s[:idx] + helper + "\n" + s[idx:]
 
 source.write_text(s, encoding="utf-8")
-print(f"Cloudflare cache/sync patch applied. API base: {api_url or '(not configured)'}")
+
+# Cloud sync is a release feature; increment Android version for the one final package.
+gradle_file = project / "app/build.gradle.kts"
+g = gradle_file.read_text(encoding="utf-8")
+g, code_count = re.subn(r"versionCode\\s*=\\s*\\d+", "versionCode = 4", g, count=1)
+g, name_count = re.subn(r'versionName\\s*=\\s*"[^"]+"', 'versionName = "1.0.3"', g, count=1)
+if code_count != 1 or name_count != 1:
+    raise SystemExit("Could not safely update Android versionCode/versionName")
+gradle_file.write_text(g, encoding="utf-8")
+print(f"Cloudflare cache/sync patch applied. API base: {api_url or '(not configured)'}; Android 1.0.3 (4)")
