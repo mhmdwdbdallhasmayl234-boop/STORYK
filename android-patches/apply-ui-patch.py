@@ -63,4 +63,4 @@ new='''                Column(Modifier.fillMaxWidth().background(Ink).padding(st
 if old not in s: raise SystemExit("home header marker missing")
 s=s.replace(old,new,1)
 s=s.replace('"settings" -> "إعدادات التطبيق"; else -> "استوديو تصاميمك"','"settings" -> "إعدادات التطبيق"; "categories" -> "أقسام استوريك"; else -> "استوديو تصاميمك"')
-p.write_text(encoding="utf-8")
+p.write_text(s, encoding="utf-8")
