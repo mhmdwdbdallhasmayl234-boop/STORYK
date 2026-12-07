@@ -1,0 +1,13 @@
+name = "storyk-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "storyk-db"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+# Set the admin token as a Worker secret, never in this file:
+# npx wrangler secret put ADMIN_TOKEN
