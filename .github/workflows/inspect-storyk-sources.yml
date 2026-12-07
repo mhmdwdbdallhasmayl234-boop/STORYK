@@ -16,17 +16,40 @@ jobs:
       - uses: actions/checkout@v4
       - name: Extract source archives
         run: |
-          mkdir -p review/native review/web
-          unzip -q STORYK-ANDROID-NATIVE-V24-VALIDATED.zip -d extracted-native
-          find extracted-native -type f \\( -name '*.kt' -o -name 'AndroidManifest.xml' -o -name '*.xml' -o -name '*.gradle.kts' -o -name '*.json' \\) -not -path '*/build/*' -print
-          find extracted-native -type f \\( -name '*.kt' -o -name 'AndroidManifest.xml' -o -name '*.gradle.kts' \\) -not -path '*/build/*' -exec cp --parents {} review/native/ \\;
-          if [ -f capacitor-source.zip ]; then
-            unzip -q capacitor-source.zip -d extracted-web
-            find extracted-web -type f \\( -name '*.html' -o -name '*.css' -o -name '*.js' -o -name '*.json' \\) -not -path '*/node_modules/*' -not -path '*/dist/*' -exec cp --parents {} review/web/ \\;
-          fi
-          cp README-AR.md review/
-          cp android-patches/apply-ui-patch.py review/
-          (cd review && zip -qr ../STORYK-source-review.zip .)
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import shutil
+          root = Path.cwd()
+          review = root / "review"
+          (review / "native").mkdir(parents=True)
+          (review / "web").mkdir(parents=True)
+          def copy_selected(archive, target, suffixes, excluded=()):
+              with ZipFile(archive) as z:
+                  for item in z.infolist():
+                      name = item.filename
+                      p = Path(name)
+                      if item.is_dir() or any(x in name for x in excluded):
+                          continue
+                      if p.name == "AndroidManifest.xml" or p.suffix.lower() in suffixes:
+                          dest = target / p
+                          dest.parent.mkdir(parents=True, exist_ok=True)
+                          dest.write_bytes(z.read(item))
+          copy_selected(root / "STORYK-ANDROID-NATIVE-V24-VALIDATED.zip", review / "native",
+                        {".kt", ".xml", ".kts", ".json", ".gradle"},
+                        ("/build/", "/.gradle/"))
+          webzip = root / "capacitor-source.zip"
+          if webzip.exists():
+              copy_selected(webzip, review / "web", {".html", ".css", ".js", ".json"},
+                            ("/node_modules/", "/dist/"))
+          shutil.copy2(root / "README-AR.md", review / "README-AR.md")
+          shutil.copy2(root / "android-patches/apply-ui-patch.py", review / "apply-ui-patch.py")
+          with ZipFile(root / "STORYK-source-review.zip", "w") as out:
+              for f in review.rglob("*"):
+                  if f.is_file():
+                      out.write(f, f.relative_to(review))
+          print("Review archive created; files:", sum(1 for f in review.rglob("*") if f.is_file()))
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: STORYK-source-review
