@@ -68,7 +68,7 @@ jobs:
           fi
           test -n "$DB_ID"
 
-          SUBDOMAIN_JSON="$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/workers/subdomain")"
+          SUBDOMAIN_JSON="$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/workers/subdomain")"
           SUBDOMAIN="$(printf '%s' "$SUBDOMAIN_JSON" | jq -r '.result.subdomain // empty')"
           if [ -z "$SUBDOMAIN" ]; then
             CANDIDATE="storyk-${CLOUDFLARE_ACCOUNT_ID:0:8}"
@@ -96,7 +96,7 @@ jobs:
           migrations_dir = "migrations"
           EOF
 
-          npx wrangler d1 migrations apply storyk-db --remote --yes
+          npx wrangler d1 migrations apply storyk-db --remote
           printf '%s' "$STORYK_ADMIN_TOKEN" | npx wrangler secret put ADMIN_TOKEN
           npx wrangler deploy
 
