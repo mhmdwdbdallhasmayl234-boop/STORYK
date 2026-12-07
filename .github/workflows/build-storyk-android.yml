@@ -71,7 +71,15 @@ jobs:
           SUBDOMAIN_JSON="$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/workers/subdomain")"
           SUBDOMAIN="$(printf '%s' "$SUBDOMAIN_JSON" | jq -r '.result.subdomain // empty')"
           if [ -z "$SUBDOMAIN" ]; then
-            echo "Cloudflare workers.dev subdomain is not enabled for this account. Enable it once in Workers & Pages, then rerun." >&2
+            CANDIDATE="storyk-${CLOUDFLARE_ACCOUNT_ID:0:8}"
+            UPDATED_SUBDOMAIN="$(curl -fsS -X PUT "$API/workers/subdomain" \
+              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              -H "Content-Type: application/json" \
+              --data "{\\"subdomain\\":\\"$CANDIDATE\\"}")"
+            SUBDOMAIN="$(printf '%s' "$UPDATED_SUBDOMAIN" | jq -r '.result.subdomain // empty')"
+          fi
+          if [ -z "$SUBDOMAIN" ]; then
+            echo "Could not enable the workers.dev subdomain. Check Cloudflare account onboarding/terms and rerun." >&2
             exit 1
           fi
 
