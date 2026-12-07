@@ -67,7 +67,7 @@ s=s.replace('"settings" -> "إعدادات التطبيق"; else -> "استود�
 # Layout and usability hardening for compact Android screens.
 s=s.replace('prefs.getBoolean("dark_mode", false)', 'prefs.getBoolean("dark_mode", true)', 1)
 if 'import androidx.compose.foundation.verticalScroll' not in s:
-    s=s.replace('import androidx.compose.foundation.horizontalScroll\\n', 'import androidx.compose.foundation.horizontalScroll\\nimport androidx.compose.foundation.verticalScroll\\n', 1)
+    s=s.replace('import androidx.compose.foundation.horizontalScroll\n', 'import androidx.compose.foundation.horizontalScroll\nimport androidx.compose.foundation.verticalScroll\n', 1)
 s=s.replace('Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {', 'Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {', 1)
 s=s.replace('LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { items(filteredPhotos', 'LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { items(filteredPhotos', 1)
 s=s.replace('else LazyColumn(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {', 'else LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {', 1)
@@ -91,6 +91,6 @@ imports = [
 ]
 missing = [line for line in imports if line not in s]
 if missing:
-    s = s.replace(package_line, package_line + "\\n" + "\\n".join(missing), 1)
+    s = s.replace(package_line, package_line + "\n" + "\n".join(missing), 1)
 
 p.write_text(s, encoding="utf-8")
