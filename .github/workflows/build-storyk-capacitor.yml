@@ -104,18 +104,69 @@ jobs:
           grep -q 'الإعدادات' android/app/src/main/assets/public/index.html
           grep -q 'toggleStorykTheme' android/app/src/main/assets/public/app.js
           grep -q 'guide-grid' android/app/src/main/assets/public/style.css
-      - name: Build installable debug APK
+      - name: Configure permanent release signing
+        working-directory: capacitor-app
+        env:
+          STORYK_KEYSTORE_BASE64: ${{ secrets.STORYK_KEYSTORE_BASE64 }}
+          STORYK_STORE_PASSWORD: ${{ secrets.STORYK_STORE_PASSWORD }}
+          STORYK_KEY_ALIAS: ${{ secrets.STORYK_KEY_ALIAS }}
+          STORYK_KEY_PASSWORD: ${{ secrets.STORYK_KEY_PASSWORD }}
+        run: |
+          test -n "$STORYK_KEYSTORE_BASE64"
+          test -n "$STORYK_STORE_PASSWORD"
+          test -n "$STORYK_KEY_ALIAS"
+          test -n "$STORYK_KEY_PASSWORD"
+          echo "$STORYK_KEYSTORE_BASE64" | base64 --decode > android/app/storyk-release.jks
+          cat > android/keystore.properties <<EOF
+          storeFile=storyk-release.jks
+          storePassword=$STORYK_STORE_PASSWORD
+          keyAlias=$STORYK_KEY_ALIAS
+          keyPassword=$STORYK_KEY_PASSWORD
+          EOF
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("android/app/build.gradle")
+          s=p.read_text()
+          marker="    buildTypes {"
+          assert marker in s, "Android buildTypes block not found"
+          signing="""    signingConfigs {
+              release {
+                  storeFile file("storyk-release.jks")
+                  storePassword System.getenv("STORYK_STORE_PASSWORD")
+                  keyAlias System.getenv("STORYK_KEY_ALIAS")
+                  keyPassword System.getenv("STORYK_KEY_PASSWORD")
+              }
+          }
+
+          """
+          s=s.replace(marker, signing+marker, 1)
+          rel="        release {"
+          assert rel in s, "Release build type not found"
+          s=s.replace(rel, rel+"\n            signingConfig signingConfigs.release", 1)
+          p.write_text(s)
+          PY
+
+      - name: Build signed store releases
         working-directory: capacitor-app/android
+        env:
+          STORYK_STORE_PASSWORD: ${{ secrets.STORYK_STORE_PASSWORD }}
+          STORYK_KEY_ALIAS: ${{ secrets.STORYK_KEY_ALIAS }}
+          STORYK_KEY_PASSWORD: ${{ secrets.STORYK_KEY_PASSWORD }}
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon assembleDebug
+          ./gradlew --no-daemon assembleRelease bundleRelease
           mkdir -p ../../output
-          cp app/build/outputs/apk/debug/app-debug.apk ../../output/STORYK-Test.apk
+          cp app/build/outputs/apk/release/app-release.apk ../../output/STORYK-Release.apk
+          cp app/build/outputs/bundle/release/app-release.aab ../../output/STORYK-Release.aab
+          jarsigner -verify -verbose -certs ../../output/STORYK-Release.aab >/dev/null
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify ../../output/STORYK-Release.apk
 
-      - name: Upload test APK
+      - name: Upload signed store releases
         uses: actions/upload-artifact@v4
         with:
-          name: STORYK-Test-APK
-          path: output/STORYK-Test.apk
+          name: STORYK-Final-Signed-Release
+          path: |
+            output/STORYK-Release.apk
+            output/STORYK-Release.aab
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
