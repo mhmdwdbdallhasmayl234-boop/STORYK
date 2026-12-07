@@ -75,7 +75,7 @@ jobs:
             UPDATED_SUBDOMAIN="$(curl -fsS -X PUT "$API/workers/subdomain" \
               -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
               -H "Content-Type: application/json" \
-              --data "{\\"subdomain\\":\\"$CANDIDATE\\"}")"
+              --data "{\"subdomain\":\"$CANDIDATE\"}")"
             SUBDOMAIN="$(printf '%s' "$UPDATED_SUBDOMAIN" | jq -r '.result.subdomain // empty')"
           fi
           if [ -z "$SUBDOMAIN" ]; then
