@@ -1,0 +1,84 @@
+name: Build STORYK Android with Capacitor
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "capacitor-source.zip.b64"
+      - ".github/workflows/build-storyk-capacitor.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Restore original STORYK web app
+        run: |
+          base64 --decode capacitor-source.zip.b64 > /tmp/storyk-source.zip
+          mkdir -p capacitor-app
+          unzip -q /tmp/storyk-source.zip -d capacitor-app
+          test -f capacitor-app/www/index.html
+          test -f capacitor-app/www/app.js
+          test -f capacitor-app/www/storyk-data.js
+
+      - name: Create Capacitor Android project
+        working-directory: capacitor-app
+        run: |
+          npm init -y
+          npm install --no-audit --no-fund @capacitor/core@6.2.1 @capacitor/cli@6.2.1 @capacitor/android@6.2.1
+          cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "com.storyk.app",
+            "appName": "استوريك",
+            "webDir": "www",
+            "bundledWebRuntime": false,
+            "server": {
+              "androidScheme": "https"
+            }
+          }
+          EOF
+          npx cap add android
+          npx cap sync android
+
+      - name: Build debug APK
+        working-directory: capacitor-app/android
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon assembleDebug
+          mkdir -p ../../output
+          cp app/build/outputs/apk/debug/app-debug.apk ../../output/STORYK-Capacitor-debug.apk
+
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: STORYK-Capacitor-Android-APK
+          path: output/STORYK-Capacitor-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload source review package
+        uses: actions/upload-artifact@v4
+        with:
+          name: STORYK-Capacitor-source-review
+          path: capacitor-app
+          if-no-files-found: error
+          retention-days: 7
