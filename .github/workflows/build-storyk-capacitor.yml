@@ -121,7 +121,7 @@ jobs:
           storeFile=storyk-release.jks
           storePassword=$STORYK_STORE_PASSWORD
           keyAlias=$STORYK_KEY_ALIAS
-          keyPassword=$STORYK_KEY_PASSWORD
+          keyPassword=$STORYK_STORE_PASSWORD
           EOF
           python3 - <<'PY'
           from pathlib import Path
@@ -134,7 +134,7 @@ jobs:
                   storeFile file("storyk-release.jks")
                   storePassword System.getenv("STORYK_STORE_PASSWORD")
                   keyAlias System.getenv("STORYK_KEY_ALIAS")
-                  keyPassword System.getenv("STORYK_KEY_PASSWORD")
+                  keyPassword System.getenv("STORYK_STORE_PASSWORD")
               }
           }
 
