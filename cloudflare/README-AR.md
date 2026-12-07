@@ -16,8 +16,8 @@
 ## المطلوب مرة واحدة من حساب Cloudflare
 
 1. من لوحة Cloudflare أنشئ API Token مخصصاً للحساب، بصلاحيتين:
-   - **D1: Write**
-   - **Workers Scripts: Write**
+   - **D1: Write** (لإنشاء قاعدة D1)
+   - **Workers Scripts: Write** (لنشر Worker وقراءة workers.dev subdomain)
 2. انسخ **Account ID** من صفحة الحساب.
 3. أنشئ قيمة سرية طويلة عشوائية باسم `STORYK_ADMIN_TOKEN` لاستخدامها لحماية واجهات الإدارة.
 
