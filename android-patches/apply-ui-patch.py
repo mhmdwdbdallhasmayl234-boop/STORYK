@@ -1,5 +1,5 @@
 from pathlib import Path
-p=Path("app/src/main/java/com/storyk/app/MainActivity.kt")
+p=Path("storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt")
 s=p.read_text(encoding="utf-8")
 a=s.index('            } }, actions = {',s.index('Scaffold(containerColor'))
 b=s.index('        }) { padding ->',a)
