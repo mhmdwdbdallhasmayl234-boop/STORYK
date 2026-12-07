@@ -38,6 +38,25 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Align Java and Kotlin JVM targets
+        working-directory: storyk_native
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('app/build.gradle.kts')
+          s = p.read_text()
+          marker = '    buildFeatures { compose = true }'
+          block = '''    compileOptions {
+                sourceCompatibility = JavaVersion.VERSION_17
+                targetCompatibility = JavaVersion.VERSION_17
+            }
+            kotlinOptions { jvmTarget = "17" }
+            buildFeatures { compose = true }'''
+          if marker not in s:
+              raise SystemExit('Expected Android buildFeatures marker not found')
+          p.write_text(s.replace(marker, block, 1))
+          PY
+
       - name: Validate STORYK content
         working-directory: storyk_native
         run: python3 scripts/validate_assets.py
