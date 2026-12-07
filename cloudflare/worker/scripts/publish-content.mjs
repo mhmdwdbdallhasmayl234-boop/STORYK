@@ -10,14 +10,30 @@ const data = JSON.parse(await fs.readFile(inputPath, "utf8"));
 for (const key of ["categories", "statuses", "photoStatuses"]) {
   if (!Array.isArray(data[key])) throw new Error(`Missing array: ${key}`);
 }
-// A content hash guarantees that ETag changes whenever any published content changes.
 const digest = createHash("sha256").update(JSON.stringify(data)).digest("hex").slice(0, 16);
-data.version = `${data.version || "storyk"}-${digest}`;
-const response = await fetch(new URL("/api/v1/admin/import", apiBase), {
-  method: "POST",
-  headers: { "content-type": "application/json", authorization: `Bearer ${adminToken}` },
-  body: JSON.stringify(data),
-});
-const body = await response.text();
-if (!response.ok) throw new Error(`Import failed (${response.status}): ${body}`);
-console.log(body);
+const version = `${data.version || "storyk"}-${digest}`;
+const headers = { "content-type": "application/json", authorization: `Bearer ${adminToken}` };
+
+async function post(path, payload) {
+  const response = await fetch(new URL(path, apiBase), { method: "POST", headers, body: JSON.stringify(payload) });
+  const body = await response.text();
+  if (!response.ok) throw new Error(`${path} failed (${response.status}): ${body}`);
+  return body ? JSON.parse(body) : {};
+}
+
+const counts = {
+  categories: data.categories.length,
+  statuses: data.statuses.length,
+  photoStatuses: data.photoStatuses.length,
+};
+await post("/api/v1/admin/import/start", { version, counts });
+for (const kind of ["categories", "statuses", "photoStatuses"]) {
+  const items = data[kind];
+  for (let offset = 0; offset < items.length; offset += 80) {
+    await post("/api/v1/admin/import/chunk", {
+      version, kind, offset, items: items.slice(offset, offset + 80),
+    });
+  }
+}
+const result = await post("/api/v1/admin/import/commit", { version });
+console.log(JSON.stringify({ ...result, counts }, null, 2));
