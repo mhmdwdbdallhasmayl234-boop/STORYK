@@ -82,4 +82,15 @@ s=s.replace('''                TextButton(onClick = { page = "settings"; showFav
 s=s.replace('''                NavigationBarItem(selected = showFavorites, onClick = { page = "statuses"; showFavorites = true; selected = "all"; query = "" }, icon = { Icon(Icons.Default.FavoriteBorder, null) }, label = { Text("المفضلة") })''', '', 1)
 p.write_text(s, encoding="utf-8")
 
+# Ensure Compose scrolling imports exist (the source archive may not include them).
+package_line = "package com.storyk.app"
+imports = [
+    "import androidx.compose.foundation.verticalScroll",
+    "import androidx.compose.foundation.horizontalScroll",
+    "import androidx.compose.foundation.rememberScrollState",
+]
+missing = [line for line in imports if line not in s]
+if missing:
+    s = s.replace(package_line, package_line + "\\n" + "\\n".join(missing), 1)
+
 p.write_text(s, encoding="utf-8")
