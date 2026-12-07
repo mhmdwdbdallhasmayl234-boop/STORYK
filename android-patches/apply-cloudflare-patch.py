@@ -24,70 +24,69 @@ imports = [
 ]
 for item in imports:
     if item not in s:
-        # Insert imports immediately after the package line.
-        first = s.find("\\n")
-        s = s[:first + 1] + item + "\\n" + s[first + 1:]
+        first = s.find("\n")
+        s = s[:first + 1] + item + "\n" + s[first + 1:]
 
 api_url = os.environ.get("STORYK_API_BASE_URL", "").strip().rstrip("/")
 api_literal = json.dumps(api_url, ensure_ascii=False)
-helper = f'''
-private const val STORYK_API_BASE_URL = {api_literal}
+helper = '''
+private const val STORYK_API_BASE_URL = API_URL_PLACEHOLDER
 
-private fun loadStorykData(context: Context): JSONObject {{
+private fun loadStorykData(context: Context): JSONObject {
     val cache = File(context.filesDir, "storyk_cloud_cache.json")
     val prefs = context.getSharedPreferences("storyk", Context.MODE_PRIVATE)
-    if (STORYK_API_BASE_URL.isNotBlank()) {{
+    if (STORYK_API_BASE_URL.isNotBlank()) {
         var connection: HttpURLConnection? = null
-        try {{
-            connection = (URL("$" + "STORYK_API_BASE_URL/api/v1/bootstrap").openConnection() as HttpURLConnection).apply {{
+        try {
+            connection = (URL(STORYK_API_BASE_URL.trimEnd('/') + "/api/v1/bootstrap").openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 2500
                 readTimeout = 8000
                 setRequestProperty("Accept", "application/json")
-                prefs.getString("storyk_cloud_etag", null)?.takeIf {{ it.isNotBlank() }}?.let {{
+                prefs.getString("storyk_cloud_etag", null)?.takeIf { it.isNotBlank() }?.let {
                     setRequestProperty("If-None-Match", it)
-                }}
-            }}
-            when (connection.responseCode) {{
-                HttpURLConnection.HTTP_NOT_MODIFIED -> {{
+                }
+            }
+            when (connection.responseCode) {
+                HttpURLConnection.HTTP_NOT_MODIFIED -> {
                     if (cache.isFile) return JSONObject(cache.readText(Charsets.UTF_8))
-                }}
-                HttpURLConnection.HTTP_OK -> {{
-                    val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use {{ it.readText() }}
+                }
+                HttpURLConnection.HTTP_OK -> {
+                    val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                     val root = JSONObject(body)
-                    require(root.has("categories") && root.has("statuses") && root.has("photoStatuses")) {{
+                    require(root.has("categories") && root.has("statuses") && root.has("photoStatuses")) {
                         "Cloud content is missing required arrays"
-                    }}
+                    }
                     val temp = File(context.filesDir, "storyk_cloud_cache.tmp")
                     temp.writeText(body, Charsets.UTF_8)
-                    if (!temp.renameTo(cache)) {{
+                    if (!temp.renameTo(cache)) {
                         cache.writeText(body, Charsets.UTF_8)
                         temp.delete()
-                    }}
-                    connection.getHeaderField("ETag")?.let {{
+                    }
+                    connection.getHeaderField("ETag")?.let {
                         prefs.edit().putString("storyk_cloud_etag", it).apply()
-                    }}
+                    }
                     return root
-                }}
-            }}
-        }} catch (_: Exception) {{
+                }
+            }
+        } catch (_: Exception) {
             // Keep the app usable from its last cached or bundled content.
-        }} finally {{
+        } finally {
             connection?.disconnect()
-        }}
-    }}
-    if (cache.isFile) {{
-        try {{ return JSONObject(cache.readText(Charsets.UTF_8)) }} catch (_: Exception) {{ cache.delete() }}
-    }}
-    return JSONObject(context.assets.open("storyk_data.json").bufferedReader(Charsets.UTF_8).use {{ it.readText() }})
-}}
-'''
+        }
+    }
+    if (cache.isFile) {
+        try { return JSONObject(cache.readText(Charsets.UTF_8)) } catch (_: Exception) { cache.delete() }
+    }
+    return JSONObject(context.assets.open("storyk_data.json").bufferedReader(Charsets.UTF_8).use { it.readText() })
+}
+'''.replace("API_URL_PLACEHOLDER", api_literal)
 marker = "private fun prefsOrEmpty("
 if "private fun loadStorykData(context: Context)" not in s:
     idx = s.find(marker)
     if idx < 0:
         raise SystemExit("Could not find helper insertion point")
-    s = s[:idx] + helper + "\\n" + s[idx:]
+    s = s[:idx] + helper + "\n" + s[idx:]
 
 source.write_text(s, encoding="utf-8")
 print(f"Cloudflare cache/sync patch applied. API base: {api_url or '(not configured)'}")
