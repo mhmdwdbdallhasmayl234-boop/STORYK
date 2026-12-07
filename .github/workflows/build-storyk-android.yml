@@ -63,9 +63,58 @@ jobs:
         working-directory: storyk_native
         run: python3 scripts/validate_assets.py
 
-      - name: Build debug APK
+      - name: Configure permanent release signing
         working-directory: storyk_native
-        run: gradle --no-daemon assembleDebug
+        env:
+          STORYK_KEYSTORE_BASE64: ${{ secrets.STORYK_KEYSTORE_BASE64 }}
+          STORYK_STORE_PASSWORD: ${{ secrets.STORYK_STORE_PASSWORD }}
+          STORYK_KEY_ALIAS: ${{ secrets.STORYK_KEY_ALIAS }}
+          STORYK_KEY_PASSWORD: ${{ secrets.STORYK_KEY_PASSWORD }}
+        run: |
+          test -n "$STORYK_KEYSTORE_BASE64"
+          test -n "$STORYK_STORE_PASSWORD"
+          test -n "$STORYK_KEY_ALIAS"
+          test -n "$STORYK_KEY_PASSWORD"
+          echo "$STORYK_KEYSTORE_BASE64" | base64 --decode > app/storyk-release.jks
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/build.gradle.kts")
+          s = p.read_text()
+          marker = "    compileOptions {"
+          signing = """    signingConfigs {
+                  create("release") {
+                      storeFile = file("storyk-release.jks")
+                      storePassword = System.getenv("STORYK_STORE_PASSWORD")
+                      keyAlias = System.getenv("STORYK_KEY_ALIAS")
+                      keyPassword = System.getenv("STORYK_KEY_PASSWORD")
+                  }
+              }
+              buildTypes {
+                  getByName("release") {
+                      signingConfig = signingConfigs.getByName("release")
+                  }
+              }
+          """
+          if 'create("release")' not in s:
+              if marker not in s:
+                  raise SystemExit("Could not find Android compileOptions marker")
+              s = s.replace(marker, signing + marker, 1)
+          p.write_text(s)
+          PY
+
+      - name: Build native Android releases
+        working-directory: storyk_native
+        run: gradle --no-daemon assembleDebug assembleRelease bundleRelease
+
+      - name: Verify signed release outputs
+        working-directory: storyk_native
+        run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+          AAB="app/build/outputs/bundle/release/app-release.aab"
+          test -s "$APK"
+          test -s "$AAB"
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify "$APK"
+          jarsigner -verify "$AAB" >/dev/null
 
       - name: Upload editable Android source for review
         uses: actions/upload-artifact@v4
@@ -83,6 +132,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: STORYK-debug-apk
-          path: storyk_native/app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            storyk_native/app/build/outputs/apk/debug/app-debug.apk
+            storyk_native/app/build/outputs/apk/release/app-release.apk
+            storyk_native/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 90
