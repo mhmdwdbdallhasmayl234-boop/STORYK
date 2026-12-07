@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'STORYK-ANDROID-NATIVE-V24-WORKING.zip'
+      - 'STORYK-ANDROID-NATIVE-V24-VALIDATED.zip'
       - '.github/workflows/build-storyk-android.yml'
 
 permissions:
@@ -19,12 +19,12 @@ jobs:
 
       - name: Verify source archive
         run: |
-          test -f STORYK-ANDROID-NATIVE-V24-WORKING.zip
-          unzip -t STORYK-ANDROID-NATIVE-V24-WORKING.zip
+          test -f STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
+          unzip -t STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
 
       - name: Extract project
         run: |
-          unzip -q STORYK-ANDROID-NATIVE-V24-WORKING.zip
+          unzip -q STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
           test -d storyk_native
 
       - name: Set up JDK 17
