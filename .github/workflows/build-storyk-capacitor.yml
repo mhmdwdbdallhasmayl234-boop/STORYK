@@ -97,6 +97,13 @@ jobs:
           s += '\\n.info-panel{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:20px;scroll-margin-top:85px}.guide-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.guide-grid article{background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:14px}.guide-grid b,.setting-row b{color:var(--gold)}.guide-grid p,.setting-row p{color:var(--muted);font-size:13px;line-height:1.8;margin:6px 0 0}.setting-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}.setting-row:last-child{border:0}.version-tag{border:1px solid var(--gold);border-radius:9px;padding:5px 10px;color:var(--gold);font-size:12px;font-weight:800}.bottom-nav{overflow-x:auto;gap:5px}.bottom-nav a{flex:1;min-width:48px;font-size:19px}.bottom-nav small{font-size:9px}@media(max-width:700px){.guide-grid{grid-template-columns:1fr}.info-panel{padding:15px}.hero h1{font-size:26px}.top-actions{gap:5px}.top-actions .icon-btn{width:36px;height:36px}}\\n'
           p.write_text(s,encoding='utf-8')
           PY
+          # Copy refined web files into Android after all interface edits.
+          npx cap copy android
+          test -f android/app/src/main/assets/public/index.html
+          grep -q 'دليل الاستخدام' android/app/src/main/assets/public/index.html
+          grep -q 'الإعدادات' android/app/src/main/assets/public/index.html
+          grep -q 'toggleStorykTheme' android/app/src/main/assets/public/app.js
+          grep -q 'guide-grid' android/app/src/main/assets/public/style.css
       - name: Build debug APK
         working-directory: capacitor-app/android
         run: |
