@@ -54,7 +54,57 @@ jobs:
           }
           EOF
           npx cap add android
+          python3 -m pip install --quiet pillow
+          python3 - <<'PY'
+          from PIL import Image
+          from pathlib import Path
+          src=Image.open("www/icons/storyk-512.png").convert("RGBA")
+          root=Path("android/app/src/main/res")
+          for density,size in [("mdpi",48),("hdpi",72),("xhdpi",96),("xxhdpi",144),("xxxhdpi",192)]:
+              folder=root/("mipmap-"+density)
+              folder.mkdir(parents=True,exist_ok=True)
+              icon=src.resize((size,size),Image.Resampling.LANCZOS)
+              icon.save(folder/"ic_launcher.png")
+              icon.save(folder/"ic_launcher_round.png")
+          PY
           npx cap sync android
+
+      - name: Apply agreed STORYK interface refinements
+        working-directory: capacitor-app
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("www/index.html"); s=p.read_text(encoding="utf-8")
+          s=s.replace('<button id="themeBtn" class="icon-btn" aria-label="تغيير المظهر">☼</button>','<div class="top-actions"><a class="icon-btn" href="#guide" aria-label="دليل الاستخدام">؟</a><a class="icon-btn" href="#settings" aria-label="الإعدادات">⚙</a><button id="themeBtn" class="icon-btn" aria-label="تغيير المظهر">☼</button></div>')
+          s=s.replace('<h1>كل حالة<br><em>بتحكي حكاية</em></h1>','<h1>كل حالة بتحكي حكاية</h1>')
+          s=s.replace('</section>\\n</main>','''</section>
+          <section class="section info-panel" id="guide">
+            <div class="section-heading"><div><span class="eyebrow">ابدأ مع استوريك</span><h2>دليل الاستخدام</h2></div></div>
+            <div class="guide-grid">
+              <article><b>١. اختار القسم</b><p>تصفح الأقسام أو استخدم البحث للوصول للحالة المناسبة.</p></article>
+              <article><b>٢. تعامل مع الحالة</b><p>انسخ النص أو أضفه للمفضلة أو شاركه مباشرة.</p></article>
+              <article><b>٣. اكتب حالتك</b><p>اكتب كلماتك واحفظها على جهازك لتجدها لاحقاً.</p></article>
+              <article><b>٤. صمّم وشارك</b><p>خصص الخلفية والخط في الاستوديو واحفظ التصميم كصورة.</p></article>
+              <article><b>٥. اكتب لي حالة</b><p>حدد المناسبة والشعور واللهجة ثم انسخ الصياغة أو احفظها.</p></article>
+            </div>
+          </section>
+          <section class="section info-panel" id="settings">
+            <div class="section-heading"><div><span class="eyebrow">تحكم في تجربتك</span><h2>الإعدادات</h2></div></div>
+            <div class="setting-row"><div><b>المظهر الليلي / النهاري</b><p>غيّر ألوان التطبيق حسب راحتك.</p></div><button id="settingsThemeBtn" class="primary-btn">تغيير المظهر</button></div>
+            <div class="setting-row"><div><b>عن استوريك</b><p>مساحة للحالات السودانية والعربية والتعبير والتصميم والمشاركة.</p></div><span class="version-tag">STORYK</span></div>
+          </section>
+          </main>''')
+          s=s.replace('<a href="#smart-writer">✍️<small>اكتب لي</small></a></nav>','<a href="#smart-writer">✍️<small>اكتب لي</small></a><a href="#settings">⚙<small>الضبط</small></a></nav>')
+          p.write_text(s,encoding="utf-8")
+          p=Path("www/app.js"); s=p.read_text(encoding="utf-8")
+          s=s.replace('$("#themeBtn").onclick=()=>{document.body.classList.toggle("light");localStorage.setItem("storyk-light",document.body.classList.contains("light"))};','function toggleStorykTheme(){document.body.classList.toggle("light");localStorage.setItem("storyk-light",document.body.classList.contains("light"))}\\n$("#themeBtn").onclick=toggleStorykTheme;\\nconst settingsThemeBtn=$("#settingsThemeBtn");if(settingsThemeBtn)settingsThemeBtn.onclick=toggleStorykTheme;')
+          p.write_text(s,encoding="utf-8")
+          p=Path("www/style.css"); s=p.read_text(encoding="utf-8")
+          s=s.replace('.brand-mark{color:var(--gold)}.icon-btn{','.brand-mark{color:var(--gold)}.top-actions{display:flex;gap:8px;align-items:center}.top-actions a.icon-btn{display:grid;place-items:center;text-decoration:none}.icon-btn{')
+          s=s.replace('.hero h1{font-size:clamp(36px,6vw,58px);line-height:1.2;margin:10px 0}','.hero h1{font-size:clamp(25px,3.5vw,36px);line-height:1.45;margin:10px 0;font-weight:900}')
+          s += '\\n.info-panel{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:20px;scroll-margin-top:85px}.guide-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.guide-grid article{background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:14px}.guide-grid b,.setting-row b{color:var(--gold)}.guide-grid p,.setting-row p{color:var(--muted);font-size:13px;line-height:1.8;margin:6px 0 0}.setting-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}.setting-row:last-child{border:0}.version-tag{border:1px solid var(--gold);border-radius:9px;padding:5px 10px;color:var(--gold);font-size:12px;font-weight:800}.bottom-nav{overflow-x:auto;gap:5px}.bottom-nav a{flex:1;min-width:48px;font-size:19px}.bottom-nav small{font-size:9px}@media(max-width:700px){.guide-grid{grid-template-columns:1fr}.info-panel{padding:15px}.hero h1{font-size:26px}.top-actions{gap:5px}.top-actions .icon-btn{width:36px;height:36px}}\\n'
+          p.write_text(s,encoding="utf-8")
+          PY
 
       - name: Build debug APK
         working-directory: capacitor-app/android
