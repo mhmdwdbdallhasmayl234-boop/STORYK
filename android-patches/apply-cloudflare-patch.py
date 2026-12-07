@@ -50,6 +50,7 @@ private fun loadStorykData(context: Context): JSONObject {
             when (connection.responseCode) {
                 HttpURLConnection.HTTP_NOT_MODIFIED -> {
                     if (cache.isFile) return JSONObject(cache.readText(Charsets.UTF_8))
+                    prefs.edit().remove("storyk_cloud_etag").apply()
                 }
                 HttpURLConnection.HTTP_OK -> {
                     val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -76,7 +77,10 @@ private fun loadStorykData(context: Context): JSONObject {
         }
     }
     if (cache.isFile) {
-        try { return JSONObject(cache.readText(Charsets.UTF_8)) } catch (_: Exception) { cache.delete() }
+        try { return JSONObject(cache.readText(Charsets.UTF_8)) } catch (_: Exception) {
+            cache.delete()
+            prefs.edit().remove("storyk_cloud_etag").apply()
+        }
     }
     return JSONObject(context.assets.open("storyk_data.json").bufferedReader(Charsets.UTF_8).use { it.readText() })
 }
