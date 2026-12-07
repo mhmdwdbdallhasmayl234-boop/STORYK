@@ -120,4 +120,64 @@ if styles.exists():
         st = st.replace('<item name="android:fontFamily">sans</item>', '<item name="android:fontFamily">sans</item><item name="android:windowBackground">#101827</item>', 1)
     styles.write_text(st, encoding="utf-8")
 
+
+# Move the large bundled JSON parse off the Android main thread and render a branded
+# Compose loading screen immediately, eliminating the blank launch while data is read.
+for imp in [
+    "import androidx.lifecycle.lifecycleScope",
+    "import kotlinx.coroutines.Dispatchers",
+    "import kotlinx.coroutines.launch",
+    "import kotlinx.coroutines.withContext",
+]:
+    if imp not in s:
+        s = s.replace("import androidx.activity.ComponentActivity", "import androidx.activity.ComponentActivity\\n" + imp, 1)
+
+start = s.index("class MainActivity : ComponentActivity() {")
+end = s.index("private fun prefsOrEmpty", start)
+async_activity = '''class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = android.graphics.Color.rgb(16, 24, 39)
+        window.navigationBarColor = android.graphics.Color.rgb(16, 24, 39)
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF56C9A9), background = Ink, surface = Color(0xFF1B2736))) {
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF101827), Color(0xFF172B38)))), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Text("STORYK", color = Color(0xFFF0D69A), fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("استوريك", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                        CircularProgressIndicator(color = Color(0xFF56C9A9), strokeWidth = 3.dp, modifier = Modifier.size(28.dp))
+                        Text("كل حالة بتحكي حكاية", color = Color(0xFFB9C8D5), fontSize = 13.sp)
+                    }
+                }
+            }
+        }
+        lifecycleScope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                val root = JSONObject(assets.open("storyk_data.json").bufferedReader().use { it.readText() })
+                val categoriesJson = root.getJSONArray("categories")
+                val statusesJson = root.getJSONArray("statuses")
+                val categories = (0 until categoriesJson.length()).map { i -> categoriesJson.getJSONObject(i).let { StoryCategory(it.getString("id"), it.getString("name"), it.getString("emoji")) } } + StoryCategory("mine", "حالاتي", "✍️")
+                val baseStatuses = (0 until statusesJson.length()).map { i -> statusesJson.getJSONObject(i).let { StoryStatus(it.getInt("id"), normalizedCategory(it.getString("cat")), it.getString("text")) } }
+                val customArray = try { org.json.JSONArray(prefsOrEmpty(getSharedPreferences("storyk", MODE_PRIVATE), "custom_statuses")) } catch (_: Exception) { org.json.JSONArray() }
+                val customStatuses = (0 until customArray.length()).mapNotNull { i -> try { customArray.getJSONObject(i).let { StoryStatus(it.getInt("id"), "mine", it.getString("text")) } } catch (_: Exception) { null } }
+                val statuses = baseStatuses + customStatuses
+                val photoJson = root.optJSONArray("photoStatuses")
+                val photos = (0 until (photoJson?.length() ?: 0)).map { i -> photoJson!!.getJSONObject(i).let { PhotoStatus(it.getInt("id"), it.getString("cat"), it.getString("text"), it.optString("url"), it.optString("credit"), it.optString("source"), it.optBoolean("generated", false), it.optString("group"), it.optString("emoji", "✦")) } }
+                Triple(categories, statuses, photos)
+            }
+            val prefs = getSharedPreferences("storyk", MODE_PRIVATE)
+            val saved = prefs.getStringSet("favorites", emptySet())?.toSet() ?: emptySet()
+            setContent {
+                StorykApp(loaded.first, loaded.second, loaded.third, saved, prefs.getBoolean("dark_mode", true),
+                    onDarkModeChanged = { prefs.edit().putBoolean("dark_mode", it).apply() },
+                    onFavoritesChanged = { prefs.edit().putStringSet("favorites", it.toSet()).apply() },
+                    onCustomStatusesChanged = { list -> val arr = org.json.JSONArray(); list.forEach { item -> arr.put(org.json.JSONObject().put("id", item.id).put("text", item.text)) }; prefs.edit().putString("custom_statuses", arr.toString()).apply() })
+            }
+        }
+    }
+}
+
+'''
+s = s[:start] + async_activity + s[end:]
+
 p.write_text(s, encoding="utf-8")
