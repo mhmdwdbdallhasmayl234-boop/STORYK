@@ -108,6 +108,10 @@ jobs:
 
       - name: Build native Android releases
         working-directory: storyk_native
+        env:
+          STORYK_STORE_PASSWORD: ${{ secrets.STORYK_STORE_PASSWORD }}
+          STORYK_KEY_ALIAS: ${{ secrets.STORYK_KEY_ALIAS }}
+          STORYK_KEY_PASSWORD: ${{ secrets.STORYK_KEY_PASSWORD }}
         run: gradle --no-daemon assembleDebug assembleRelease bundleRelease
 
       - name: Verify signed release outputs
