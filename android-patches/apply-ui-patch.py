@@ -130,7 +130,7 @@ for imp in [
     "import kotlinx.coroutines.withContext",
 ]:
     if imp not in s:
-        s = s.replace("import androidx.activity.ComponentActivity", "import androidx.activity.ComponentActivity\\n" + imp, 1)
+        s = s.replace("import androidx.activity.ComponentActivity", "import androidx.activity.ComponentActivity\n" + imp, 1)
 
 start = s.index("class MainActivity : ComponentActivity() {")
 end = s.index("private fun prefsOrEmpty", start)
