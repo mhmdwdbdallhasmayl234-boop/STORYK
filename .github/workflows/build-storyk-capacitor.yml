@@ -104,62 +104,18 @@ jobs:
           grep -q 'الإعدادات' android/app/src/main/assets/public/index.html
           grep -q 'toggleStorykTheme' android/app/src/main/assets/public/app.js
           grep -q 'guide-grid' android/app/src/main/assets/public/style.css
-      - name: Configure release signing
+      - name: Build installable debug APK
         working-directory: capacitor-app/android
-        env:
-          STORYK_KEYSTORE_BASE64: ${{ secrets.STORYK_KEYSTORE_BASE64 }}
-          STORYK_STORE_PASSWORD: ${{ secrets.STORYK_STORE_PASSWORD }}
-          STORYK_KEY_ALIAS: ${{ secrets.STORYK_KEY_ALIAS }}
-          STORYK_KEY_PASSWORD: ${{ secrets.STORYK_KEY_PASSWORD }}
-        run: |
-          test -n "$STORYK_KEYSTORE_BASE64"
-          test -n "$STORYK_STORE_PASSWORD"
-          test -n "$STORYK_KEY_ALIAS"
-          test -n "$STORYK_KEY_PASSWORD"
-          echo "$STORYK_KEYSTORE_BASE64" | base64 --decode > app/storyk-release.jks
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-          p=Path("app/build.gradle")
-          s=p.read_text()
-          signing = """
-              signingConfigs {
-                  release {
-                      storeFile file("storyk-release.jks")
-                      storePassword System.getenv("STORYK_STORE_PASSWORD")
-                      keyAlias System.getenv("STORYK_KEY_ALIAS")
-                      keyPassword System.getenv("STORYK_KEY_PASSWORD")
-                  }
-              }
-          """
-          if "signingConfigs {" not in s:
-              s=s.replace("android {", "android {\n"+signing, 1)
-          pattern=r"(buildTypes\s*\{\s*release\s*\{)"
-          s,n=re.subn(pattern, r"\1\n            signingConfig signingConfigs.release", s, count=1)
-          if n != 1:
-              raise SystemExit("Could not attach release signing config")
-          p.write_text(s)
-          PY
-
-      - name: Build signed release APK and AAB
-        working-directory: capacitor-app/android
-        env:
-          STORYK_STORE_PASSWORD: ${{ secrets.STORYK_STORE_PASSWORD }}
-          STORYK_KEY_ALIAS: ${{ secrets.STORYK_KEY_ALIAS }}
-          STORYK_KEY_PASSWORD: ${{ secrets.STORYK_KEY_PASSWORD }}
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon assembleRelease bundleRelease
+          ./gradlew --no-daemon assembleDebug
           mkdir -p ../../output
-          cp app/build/outputs/apk/release/app-release.apk ../../output/STORYK-Release.apk
-          cp app/build/outputs/bundle/release/app-release.aab ../../output/STORYK-Release.aab
+          cp app/build/outputs/apk/debug/app-debug.apk ../../output/STORYK-Test.apk
 
-      - name: Upload signed publishing files
+      - name: Upload test APK
         uses: actions/upload-artifact@v4
         with:
-          name: STORYK-Release-Publishing-Files
-          path: |
-            output/STORYK-Release.apk
-            output/STORYK-Release.aab
+          name: STORYK-Test-APK
+          path: output/STORYK-Test.apk
           if-no-files-found: error
           retention-days: 30
