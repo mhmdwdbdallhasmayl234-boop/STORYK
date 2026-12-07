@@ -14,6 +14,15 @@ const digest = createHash("sha256").update(JSON.stringify(data)).digest("hex").s
 const version = `${data.version || "storyk"}-${digest}`;
 const headers = { "content-type": "application/json", authorization: `Bearer ${adminToken}` };
 
+const health = await fetch(new URL("/api/v1/health", apiBase));
+if (health.ok) {
+  const current = await health.json();
+  if (current.version === version) {
+    console.log(JSON.stringify({ ok: true, unchanged: true, version }));
+    process.exit(0);
+  }
+}
+
 async function post(path, payload) {
   const response = await fetch(new URL(path, apiBase), { method: "POST", headers, body: JSON.stringify(payload) });
   const body = await response.text();
