@@ -14,20 +14,6 @@ main.write_text(src, encoding="utf-8")
 
 # Retry token registration after the Android 13+ permission dialog is accepted.
 src = main.read_text(encoding="utf-8")
-if "override fun onRequestPermissionsResult" not in src:
-    method = """    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 7301 && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            StorykPush.initialize(this)
-        }
-    }
-
-"""
-    pos = src.find("    override fun onCreate")
-    if pos < 0: raise SystemExit("MainActivity onCreate method missing")
-    src = src[:pos] + method + src[pos:]
-    main.write_text(src, encoding="utf-8")
-
 m = manifest.read_text(encoding="utf-8")
 if "StorykMessagingService" not in m:
     m = m.replace(
