@@ -94,9 +94,6 @@ once(
     'Modifier.width(142.dp).height(112.dp).clickable { selected = c.id; page = "statuses"; showFavorites = false }',
     "home category cards"
 )
-old_label = 'fontSize = 11.sp, maxLines = 1); Text("' + chr(36) + '{categoryCounts[c.id] ?: 0} حالة"'
-new_label = 'fontSize = 12.sp, maxLines = 2, textAlign = TextAlign.Center, lineHeight = 15.sp); Text((categoryCounts[c.id] ?: 0).toString() + " حالة"'
-once(old_label, new_label, "home category labels")
 once(
     '                                            page = "statuses"\n                                            showFavorites = false',
     '                                            page = if (isAll) "allstatuses" else "statuses"\n                                            showFavorites = false',
