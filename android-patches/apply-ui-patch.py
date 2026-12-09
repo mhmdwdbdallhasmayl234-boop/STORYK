@@ -80,6 +80,29 @@ s=s.replace('Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) { listOf("�
 s=s.replace('''                TextButton(onClick = { page = "settings"; showFavorites = false }) { Text("⚙", color = Color.White, fontSize = 22.sp) }''', '''                IconButton(onClick = { page = "statuses"; showFavorites = true; selected = "all"; query = "" }) { Icon(Icons.Default.FavoriteBorder, contentDescription = "المفضلة", tint = Color.White) }
                 TextButton(onClick = { page = "settings"; showFavorites = false }) { Text("⚙", color = Color.White, fontSize = 22.sp) }''', 1)
 s=s.replace('''                NavigationBarItem(selected = showFavorites, onClick = { page = "statuses"; showFavorites = true; selected = "all"; query = "" }, icon = { Icon(Icons.Default.FavoriteBorder, null) }, label = { Text("المفضلة") })''', '', 1)
+# Order photo-gallery categories and keep genuine photographs at the end.
+photo_anchor = '                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {'
+photo_replacement = '''                    val photoCategoryRank: (String) -> Int = { raw -> when {
+                        normalizeArabic(raw).contains("حكم") -> 0
+                        normalizeArabic(raw).contains("موعظ") -> 1
+                        normalizeArabic(raw).contains("حب") -> 2
+                        normalizeArabic(raw).contains("حزن") || normalizeArabic(raw).contains("فراق") -> 3
+                        normalizeArabic(raw).contains("شوق") || normalizeArabic(raw).contains("حنين") -> 4
+                        normalizeArabic(raw).contains("فرح") || normalizeArabic(raw).contains("مناسبات") -> 5
+                        else -> 6
+                    } }
+                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {'''
+if photo_anchor not in s: raise SystemExit("Photo gallery anchor missing")
+s = s.replace(photo_anchor, photo_replacement, 1)
+old_chips = 'items(photos.map { it.cat }.distinct()) { cat -> FilterChip'
+new_chips = 'items(photos.map { it.cat }.distinct().sortedWith(compareBy<String> { cat -> if (photos.any { !it.generated && it.cat == cat }) 99 else photoCategoryRank(cat) }.thenBy { it })) { cat -> FilterChip'
+if old_chips not in s: raise SystemExit("Photo category chips anchor missing")
+s = s.replace(old_chips, new_chips, 1)
+old_list = 'val filteredPhotos = photos.filter { (photoCategory == "الكل" || it.cat == photoCategory) && (photoQuery.isBlank() || normalizeArabic(it.cat).contains(normalizeArabic(photoQuery)) || normalizeArabic(it.text).contains(normalizeArabic(photoQuery))) }'
+new_list = 'val filteredPhotos = photos.filter { (photoCategory == "الكل" || it.cat == photoCategory) && (photoQuery.isBlank() || normalizeArabic(it.cat).contains(normalizeArabic(photoQuery)) || normalizeArabic(it.text).contains(normalizeArabic(photoQuery))) }.sortedWith(compareBy<PhotoStatus> { if (it.generated) 0 else 1 }.thenBy { photoCategoryRank(it.cat) }.thenBy { it.id })'
+if old_list not in s: raise SystemExit("Filtered photo list anchor missing")
+s = s.replace(old_list, new_list, 1)
+
 p.write_text(s, encoding="utf-8")
 
 # Ensure Compose scrolling imports exist (the source archive may not include them).
