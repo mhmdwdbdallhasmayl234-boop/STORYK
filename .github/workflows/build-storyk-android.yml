@@ -6,6 +6,7 @@ on:
     paths:
       - 'STORYK-ANDROID-NATIVE-V24-VALIDATED.zip'
       - 'android-patches/apply-ui-patch.py'
+      - 'android-patches/apply-home-reading-patch.py'
       - 'android-patches/apply-firebase-sdk-patch.py'
 
 concurrency:
@@ -32,6 +33,7 @@ jobs:
           unzip -q STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
           test -d storyk_native
           python3 android-patches/apply-ui-patch.py
+          python3 android-patches/apply-home-reading-patch.py
           python3 -m py_compile android-patches/apply-cloudflare-patch.py
           node --check cloudflare/worker/scripts/publish-content.mjs
 
