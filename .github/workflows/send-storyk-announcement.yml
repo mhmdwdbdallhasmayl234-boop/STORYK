@@ -1,0 +1,45 @@
+name: STORYK Send Announcement
+
+on:
+  workflow_dispatch:
+    inputs:
+      title:
+        description: 'عنوان الإشعار'
+        required: true
+        type: string
+      body:
+        description: 'نص الإعلان أو الرسالة'
+        required: true
+        type: string
+      segment:
+        description: 'الفئة المستهدفة'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+
+permissions:
+  contents: read
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Send announcement to STORYK devices
+        env:
+          ADMIN_TOKEN: ${{ secrets.STORYK_ADMIN_TOKEN }}
+          TITLE: ${{ inputs.title }}
+          BODY: ${{ inputs.body }}
+          SEGMENT: ${{ inputs.segment }}
+        run: |
+          set -euo pipefail
+          test -n "$ADMIN_TOKEN"
+          jq -n --arg title "$TITLE" --arg body "$BODY" --arg segment "$SEGMENT" '{title:$title,body:$body,segment:$segment}' > payload.json
+          curl --silent --show-error --fail-with-body \
+            --request POST \
+            --url "https://storyk-api.mhmdwdbdallhasmayl234.workers.dev/api/v1/admin/notifications/send" \
+            --header "Authorization: Bearer $ADMIN_TOKEN" \
+            --header "Content-Type: application/json" \
+            --data @payload.json
