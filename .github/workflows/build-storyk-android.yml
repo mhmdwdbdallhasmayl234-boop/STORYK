@@ -5,7 +5,8 @@ on:
   push:
     paths:
       - 'STORYK-ANDROID-NATIVE-V24-VALIDATED.zip'
-      - 'android-patches/apply-ui-patch.py'\n      - 'android-patches/apply-firebase-sdk-patch.py'
+      - 'android-patches/apply-ui-patch.py'
+      - 'android-patches/apply-firebase-sdk-patch.py'
 
 concurrency:
   group: storyk-native-android-build
