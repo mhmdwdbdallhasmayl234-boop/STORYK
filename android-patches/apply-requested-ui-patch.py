@@ -35,11 +35,12 @@ generator = r'''
 if "val regenerateWriterText: () -> Unit" not in s:
     once(context_anchor, context_anchor + "\n" + generator, "writer generator insertion")
 
-once(
-    'Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {',
-    'Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {',
-    "writer scrolling"
-)
+writer_scroll_old = 'Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {'
+writer_scroll_new = 'Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {'
+if writer_scroll_old in s:
+    s = s.replace(writer_scroll_old, writer_scroll_new, 1)
+elif writer_scroll_new not in s:
+    raise SystemExit("Writer scrolling anchor is neither original nor already patched")
 
 writer_start = s.index('} else if (page == "writer") {')
 button_start = s.index("                        Button(onClick = {", writer_start)
