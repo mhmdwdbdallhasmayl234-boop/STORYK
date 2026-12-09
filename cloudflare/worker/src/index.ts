@@ -130,6 +130,17 @@ async function commitImport(request: Request, env: Env): Promise<Response> {
       return json({ error: "content_count_mismatch", kind, expected: expected[kind] || 0, actual: actual[kind] || 0 }, 409);
     }
   }
+  const activeRow = await env.DB.prepare("SELECT value FROM app_meta WHERE key='active_version'").first<{value:string}>();
+  const previousVersion = activeRow?.value || "";
+  let newlyAdded = 0;
+  if (previousVersion) {
+    const added = await env.DB.prepare(
+      "SELECT COUNT(*) AS total FROM content_items staged WHERE staged.version=? AND staged.kind IN ('statuses','photoStatuses') AND NOT EXISTS (SELECT 1 FROM content_items active WHERE active.version=? AND active.kind=staged.kind AND active.item_id=staged.item_id)"
+    ).bind(String(data.version), previousVersion).first<{total:number}>();
+    newlyAdded = Number(added?.total || 0);
+  } else {
+    newlyAdded = Number(expected.statuses || 0) + Number(expected.photoStatuses || 0);
+  }
   const updatedAt = new Date().toISOString();
   await env.DB.batch([
     env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) VALUES ('active_version', ?)").bind(String(data.version)),
@@ -138,7 +149,25 @@ async function commitImport(request: Request, env: Env): Promise<Response> {
     env.DB.prepare("DELETE FROM app_meta WHERE key LIKE 'staging_%'"),
   ]);
   await caches.default.delete(new Request(new URL("/api/v1/bootstrap", request.url).toString()));
-  return json({ ok: true, version: String(data.version), updatedAt, counts: expected });
+  let notification: Record<string, unknown> = { skipped: true, reason: "no_new_statuses" };
+  if (newlyAdded > 0) {
+    try {
+      const pushRequest = new Request(new URL("/api/v1/admin/notifications/send", request.url), {
+        method: "POST",
+        headers: { authorization: `Bearer ${env.ADMIN_TOKEN}`, "content-type": "application/json" },
+        body: JSON.stringify({
+          title: "حالات جديدة في استوريك",
+          body: `أُضيفت ${newlyAdded} حالة جديدة. افتح استوريك واكتشف الجديد!`,
+          segment: "all",
+        }),
+      });
+      const pushResponse = await sendPush(pushRequest, env);
+      notification = await pushResponse.json() as Record<string, unknown>;
+    } catch {
+      notification = { ok: false, error: "notification_send_failed" };
+    }
+  }
+  return json({ ok: true, version: String(data.version), updatedAt, counts: expected, newlyAdded, notification });
 }
 
 
