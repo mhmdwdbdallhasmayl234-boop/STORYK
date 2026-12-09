@@ -1,0 +1,29 @@
+name: STORYK Push Notification Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  send-test-notification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Send one test notification to registered devices
+        env:
+          ADMIN_TOKEN: ${{ secrets.STORYK_ADMIN_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ADMIN_TOKEN}" ]; then
+            echo "Missing GitHub Actions secret: STORYK_ADMIN_TOKEN"
+            exit 1
+          fi
+
+          curl --silent --show-error --fail-with-body \
+            --request POST \
+            --url "https://storyk-api.mhmdwdbdallhasmayl234-boop.workers.dev/api/v1/admin/notifications/send" \
+            --header "Authorization: Bearer ${ADMIN_TOKEN}" \
+            --header "Content-Type: application/json" \
+            --data '{"title":"اختبار إشعارات استوريك","body":"إذا وصلتك هذه الرسالة، فالإشعارات التجريبية تعمل بنجاح.","segment":"all"}'
