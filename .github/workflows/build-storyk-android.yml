@@ -113,6 +113,26 @@ jobs:
           npx wrangler deploy
 
           API_BASE="https://storyk-api.$SUBDOMAIN.workers.dev"
+
+          # A newly-created workers.dev route can take a short time to become
+          # reachable at the edge. Wait for the deployed Worker itself before
+          # attempting the authenticated content import.
+          READY=0
+          for attempt in $(seq 1 20); do
+            HEALTH="$(curl -sS "$API_BASE/api/v1/health" || true)"
+            if printf '%s' "$HEALTH" | jq -e '.ok == true' >/dev/null 2>&1; then
+              READY=1
+              break
+            fi
+            echo "Waiting for STORYK Worker route ($attempt/20)..."
+            sleep 3
+          done
+          if [ "$READY" -ne 1 ]; then
+            echo "STORYK Worker did not become healthy at $API_BASE/api/v1/health" >&2
+            printf '%s\\n' "$HEALTH" | head -c 1000 >&2
+            exit 1
+          fi
+
           node scripts/publish-content.mjs ../../storyk_native/app/src/main/assets/storyk_data.json "$API_BASE" "$STORYK_ADMIN_TOKEN"
           curl -fsS "$API_BASE/api/v1/health" | jq -e '.ok == true'
           curl -fsS "$API_BASE/api/v1/bootstrap" | jq -e '(.categories | length > 0) and (.statuses | length > 0) and (.photoStatuses | length > 0)'
