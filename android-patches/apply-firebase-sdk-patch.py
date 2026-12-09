@@ -2,12 +2,11 @@ from pathlib import Path
 import json
 import os
 
-# Validate and configure Firebase client SDK during the native release build.
-
 project = Path("storyk_native")
 app_gradle = project / "app/build.gradle.kts"
 root_gradle = project / "build.gradle.kts"
 manifest = project / "app/src/main/AndroidManifest.xml"
+main_activity = project / "app/src/main/java/com/storyk/app/MainActivity.kt"
 config_path = project / "app/google-services.json"
 
 raw = os.environ.get("GOOGLE_SERVICES_JSON", "")
@@ -18,13 +17,12 @@ try:
 except Exception as exc:
     raise SystemExit("GOOGLE_SERVICES_JSON is not valid JSON") from exc
 
-apps = cfg.get("client", [])
-package_names = []
-for client in apps:
-    package_names.append(client.get("client_info", {}).get("android_client_info", {}).get("package_name"))
+package_names = [
+    client.get("client_info", {}).get("android_client_info", {}).get("package_name")
+    for client in cfg.get("client", [])
+]
 if "com.storyk.app" not in package_names:
     raise SystemExit("Firebase config does not contain Android package com.storyk.app")
-
 config_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
 
 root = root_gradle.read_text(encoding="utf-8")
@@ -57,4 +55,26 @@ permission = '    <uses-permission android:name="android.permission.POST_NOTIFIC
 if "android.permission.POST_NOTIFICATIONS" not in m:
     m = m.replace('<application', permission + '\n    <application', 1)
 manifest.write_text(m, encoding="utf-8")
-print("Firebase Android SDK configured; package name verified: com.storyk.app")
+
+# Daily status gets the same copy/favorite actions as regular status cards.
+source = main_activity.read_text(encoding="utf-8")
+old_row = '''                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(onClick = { val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, dailyStatus.text + "\\n— استوريك STORYK") }; context.startActivity(Intent.createChooser(send, "مشاركة حالة اليوم")) }) { Text("مشاركة") }
+                            }'''
+new_row = '''                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = { val clipboard = android.content.ClipData.newPlainText("STORYK", dailyStatus.text); (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(clipboard); Toast.makeText(context, "تم نسخ حالة اليوم", Toast.LENGTH_SHORT).show() }) { Text("نسخ") }
+                                val dailyLiked = favorites.contains(dailyStatus.id.toString())
+                                IconButton(onClick = {
+                                    if (dailyLiked) favorites.remove(dailyStatus.id.toString()) else favorites.add(dailyStatus.id.toString())
+                                    onFavoritesChanged(favorites.toSet())
+                                    Toast.makeText(context, if (dailyLiked) "أزيلت من المفضلة" else "أضيفت للمفضلة", Toast.LENGTH_SHORT).show()
+                                }) {
+                                    Icon(if (dailyLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder, contentDescription = "إضافة حالة اليوم للمفضلة", tint = if (dailyLiked) Color(0xFFE34D68) else Color.Gray)
+                                }
+                                TextButton(onClick = { val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, dailyStatus.text + "\\n— استوريك STORYK") }; context.startActivity(Intent.createChooser(send, "مشاركة حالة اليوم")) }) { Text("مشاركة") }
+                            }'''
+if old_row not in source:
+    raise SystemExit("Daily status action row not found; refusing to patch unexpected source")
+source = source.replace(old_row, new_row, 1)
+main_activity.write_text(source, encoding="utf-8")
+print("Firebase SDK configured; daily status copy/favorite/share actions added.")
