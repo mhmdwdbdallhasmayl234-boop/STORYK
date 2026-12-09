@@ -10,6 +10,7 @@ on:
       - 'android-patches/apply-push-notifications-patch.py'
       - 'android-patches/apply-firebase-sdk-patch.py'
       - 'android-patches/apply-safe-status-id-patch.py'
+      - '.github/workflows/build-storyk-android.yml'
 
 concurrency:
   group: storyk-native-android-build
