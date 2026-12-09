@@ -1,0 +1,164 @@
+from pathlib import Path
+
+root = Path("storyk_native/app/src/main")
+main = root / "java/com/storyk/app/MainActivity.kt"
+manifest = root / "AndroidManifest.xml"
+push = root / "java/com/storyk/app/StorykPush.kt"
+
+src = main.read_text(encoding="utf-8")
+if "StorykPush.initialize(this)" not in src:
+    anchor = "        super.onCreate(savedInstanceState)\n"
+    if anchor not in src: raise SystemExit("MainActivity onCreate anchor missing")
+    src = src.replace(anchor, anchor + "        StorykPush.initialize(this)\n", 1)
+main.write_text(src, encoding="utf-8")
+
+m = manifest.read_text(encoding="utf-8")
+if "StorykMessagingService" not in m:
+    m = m.replace(
+        '    <application ',
+        '    <application ',
+        1
+    )
+    close = '        <activity android:name=".MainActivity"'
+    service = '''        <service
+            android:name=".StorykMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+'''
+    if close not in m: raise SystemExit("Manifest activity anchor missing")
+    m = m.replace(close, service + close, 1)
+manifest.write_text(m, encoding="utf-8")
+
+push.write_text(r"""package com.storyk.app
+
+import android.Manifest
+import android.app.Activity
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationManagerCompat
+import com.google.firebase.messaging.FirebaseMessaging
+import com.google.firebase.messaging.FirebaseMessagingService
+import com.google.firebase.messaging.RemoteMessage
+import java.net.HttpURLConnection
+import java.net.URL
+
+private const val STORYK_PUSH_API = "https://storyk-api.mhmdwdbdallhasmayl234.workers.dev"
+private const val STORYK_CHANNEL = "storyk_messages"
+
+object StorykPush {
+    fun initialize(context: Context) {
+        createChannel(context)
+        val prefs = context.getSharedPreferences("storyk", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("notifications_enabled", true)) {
+            if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                if (context is Activity) context.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7301)
+            } else {
+                FirebaseMessaging.getInstance().token.addOnSuccessListener { register(context, it) }
+            }
+        }
+    }
+
+    fun setEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences("storyk", Context.MODE_PRIVATE).edit().putBoolean("notifications_enabled", enabled).apply()
+        if (enabled) {
+            if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                if (context is Activity) context.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7301)
+            } else {
+                FirebaseMessaging.getInstance().token.addOnSuccessListener { register(context, it) }
+            }
+        } else {
+            val prefs = context.getSharedPreferences("storyk", Context.MODE_PRIVATE)
+            val old = prefs.getString("fcm_token", null)
+            if (old != null) Thread { post("/api/v1/devices/unregister", old) }.start()
+            prefs.edit().remove("fcm_token").apply()
+            FirebaseMessaging.getInstance().deleteToken()
+        }
+    }
+
+    fun register(context: Context, token: String) {
+        if (!context.getSharedPreferences("storyk", Context.MODE_PRIVATE).getBoolean("notifications_enabled", true)) return
+        context.getSharedPreferences("storyk", Context.MODE_PRIVATE).edit().putString("fcm_token", token).apply()
+        Thread { post("/api/v1/devices/register", token) }.start()
+    }
+
+    private fun post(path: String, token: String) {
+        var connection: HttpURLConnection? = null
+        try {
+            connection = (URL(STORYK_PUSH_API + path).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 8000
+                readTimeout = 8000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+            }
+            val safe = org.json.JSONObject().put("token", token).put("segment", "all").toString()
+            connection.outputStream.use { it.write(safe.toByteArray(Charsets.UTF_8)) }
+            connection.inputStream.close()
+        } catch (_: Exception) {
+            // Registration retries on the next app launch or token refresh.
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    fun createChannel(context: Context) {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.createNotificationChannel(NotificationChannel(STORYK_CHANNEL, "رسائل استوريك", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "تنبيهات ورسائل تطبيق استوريك"
+            })
+        }
+    }
+}
+
+class StorykMessagingService : FirebaseMessagingService() {
+    override fun onNewToken(token: String) {
+        super.onNewToken(token)
+        StorykPush.register(this, token)
+    }
+
+    override fun onMessageReceived(message: RemoteMessage) {
+        super.onMessageReceived(message)
+        if (!getSharedPreferences("storyk", Context.MODE_PRIVATE).getBoolean("notifications_enabled", true)) return
+        StorykPush.createChannel(this)
+        val title = message.notification?.title ?: message.data["title"] ?: "رسالة من استوريك"
+        val body = message.notification?.body ?: message.data["body"] ?: ""
+        val open = PendingIntent.getActivity(
+            this, 7302, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0
+        )
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, STORYK_CHANNEL) else Notification.Builder(this)
+        val notification = builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(title).setContentText(body).setStyle(Notification.BigTextStyle().bigText(body))
+            .setAutoCancel(true).setContentIntent(open).build()
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.notify((System.currentTimeMillis() % Int.MAX_VALUE).toInt(), notification)
+    }
+}
+""", encoding="utf-8")
+
+# Add a real on/off control to the existing settings page.
+ui = Path("android-patches/apply-ui-patch.py")
+patch = ui.read_text(encoding="utf-8")
+marker = '''                        item { Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) { Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { Text("إعدادات «اكتب لي» ✍️"'''
+insert = '''                        item { Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) { Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) { Column(Modifier.weight(1f)) { Text("الإشعارات والرسائل 🔔", fontWeight = FontWeight.Bold, color = if (darkMode) Color.White else Ink); Text("استقبال رسائل استوريك حتى عند إغلاق التطبيق", color = Color.Gray, fontSize = 12.sp) }; Switch(checked = notificationsEnabled, onCheckedChange = { notificationsEnabled = it; StorykPush.setEnabled(context, it) }) } } }
+''' + marker
+if "الإشعارات والرسائل 🔔" not in patch:
+    if marker not in patch: raise SystemExit("Settings insertion marker missing in UI patch")
+    patch = patch.replace(marker, insert, 1)
+    # state variable inserted into generated Compose function
+    state = '    var showFavorites by remember { mutableStateOf(false) }'
+    if state not in patch: raise SystemExit("showFavorites state marker missing")
+    patch = patch.replace(state, state + '\\n    var notificationsEnabled by remember { mutableStateOf(true) }', 1)
+    ui.write_text(patch, encoding="utf-8")
+
+print("FCM Android service, token registration, notification channel, and settings toggle installed.")
