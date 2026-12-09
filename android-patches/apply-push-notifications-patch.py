@@ -162,19 +162,18 @@ class StorykMessagingService : FirebaseMessagingService() {
 }
 """, encoding="utf-8")
 
-# Add a real on/off control to the existing settings page.
-ui = Path("android-patches/apply-ui-patch.py")
-patch = ui.read_text(encoding="utf-8")
-marker = '''                        item { Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) { Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { Text("إعدادات «اكتب لي» ✍️"'''
-insert = '''                        item { Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) { Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) { Column(Modifier.weight(1f)) { Text("الإشعارات والرسائل 🔔", fontWeight = FontWeight.Bold, color = if (darkMode) Color.White else Ink); Text("استقبال رسائل استوريك حتى عند إغلاق التطبيق", color = Color.Gray, fontSize = 12.sp) }; Switch(checked = notificationsEnabled, onCheckedChange = { notificationsEnabled = it; StorykPush.setEnabled(context, it) }) } } }
-''' + marker
-if "الإشعارات والرسائل 🔔" not in patch:
-    if marker not in patch: raise SystemExit("Settings insertion marker missing in UI patch")
-    patch = patch.replace(marker, insert, 1)
-    # state variable inserted into generated Compose function
-    context_marker = '    val context = LocalContext.current'
-    if context_marker not in patch: raise SystemExit("Compose context marker missing")
-    patch = patch.replace(context_marker, context_marker + '\n    var notificationsEnabled by remember { mutableStateOf(context.getSharedPreferences("storyk", android.content.Context.MODE_PRIVATE).getBoolean("notifications_enabled", true)) }', 1)
-    ui.write_text(patch, encoding="utf-8")
+# Add a real on/off control directly to the generated Compose settings screen.
+src = main.read_text(encoding="utf-8")
+context_marker = "    val context = LocalContext.current"
+if "var notificationsEnabled by remember" not in src:
+    if context_marker not in src: raise SystemExit("Compose context marker missing in generated activity")
+    src = src.replace(context_marker, context_marker + "\n    var notificationsEnabled by remember { mutableStateOf(context.getSharedPreferences(\"storyk\", android.content.Context.MODE_PRIVATE).getBoolean(\"notifications_enabled\", true)) }", 1)
+settings_marker = '''                        item { Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) { Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { Text("إعدادات «اكتب لي» ✍️"'''
+settings_card = '''                        item { Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) { Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) { Column(Modifier.weight(1f)) { Text("الإشعارات والرسائل 🔔", fontWeight = FontWeight.Bold, color = if (darkMode) Color.White else Ink); Text("استقبال رسائل استوريك حتى عند إغلاق التطبيق", color = Color.Gray, fontSize = 12.sp) }; Switch(checked = notificationsEnabled, onCheckedChange = { notificationsEnabled = it; StorykPush.setEnabled(context, it) }) } } }
+''' + settings_marker
+if "الإشعارات والرسائل 🔔" not in src:
+    if settings_marker not in src: raise SystemExit("Settings insertion marker missing in generated activity")
+    src = src.replace(settings_marker, settings_card, 1)
+main.write_text(src, encoding="utf-8")
 
 print("FCM Android service, token registration, notification channel, and settings toggle installed.")
