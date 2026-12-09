@@ -14,8 +14,6 @@ if count == 0:
         print("Safe status ID parsing is already applied.")
         raise SystemExit(0)
     raise SystemExit('Expected status ID parser was not found; refusing an unsafe blind patch.')
-if count != 1:
-    raise SystemExit(f"Expected exactly one status ID parser, found {count}; refusing to patch.")
 
-path.write_text(source.replace(old, new, 1), encoding="utf-8")
-print("Applied safe status ID parsing: numeric and string IDs can no longer crash JSON loading.")
+path.write_text(source.replace(old, new), encoding="utf-8")
+print(f"Applied safe status ID parsing to {count} ID reads.")
