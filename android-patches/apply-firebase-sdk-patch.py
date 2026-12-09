@@ -2,6 +2,8 @@ from pathlib import Path
 import json
 import os
 
+# Validate and configure Firebase client SDK during the native release build.
+
 project = Path("storyk_native")
 app_gradle = project / "app/build.gradle.kts"
 root_gradle = project / "build.gradle.kts"
