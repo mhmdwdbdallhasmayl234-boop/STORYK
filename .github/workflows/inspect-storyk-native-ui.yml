@@ -1,0 +1,43 @@
+name: Inspect STORYK native UI source
+on:
+  push:
+    paths:
+      - '.github/workflows/inspect-storyk-native-ui.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract native source and print relevant UI sections
+        shell: bash
+        run: |
+          set -euo pipefail
+          unzip -q STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt")
+          lines = p.read_text(encoding="utf-8").splitlines()
+          terms = ("page == \"writer\"", "page == \"designs\"", "حفظ التصميم", "صياغة أخرى", "اكتب حالتك بنفسك", "Button(", "fun StorykApp")
+          hits = [i for i,line in enumerate(lines) if any(term in line for term in terms)]
+          spans = []
+          for i in hits:
+              a, b = max(0, i-24), min(len(lines), i+75)
+              if spans and a <= spans[-1][1]:
+                  spans[-1] = (spans[-1][0], max(spans[-1][1], b))
+              else:
+                  spans.append((a,b))
+          print("MAINACTIVITY_LINES", len(lines))
+          for a,b in spans:
+              print(f"\n===== LINES {a+1}-{b} =====")
+              for j in range(a,b):
+                  print(f"{j+1}: {lines[j]}")
+          PY
+      - name: Upload extracted source for precise patching
+        uses: actions/upload-artifact@v4
+        with:
+          name: STORYK-native-source-inspection
+          path: storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
+          retention-days: 1
