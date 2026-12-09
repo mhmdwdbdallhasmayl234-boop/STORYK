@@ -23,7 +23,7 @@ jobs:
 
           curl --silent --show-error --fail-with-body \
             --request POST \
-            --url "https://storyk-api.mhmdwdbdallhasmayl234-boop.workers.dev/api/v1/admin/notifications/send" \
+            --url "https://storyk-api.mhmdwdbdallhasmayl234.workers.dev/api/v1/admin/notifications/send" \
             --header "Authorization: Bearer ${ADMIN_TOKEN}" \
             --header "Content-Type: application/json" \
             --data '{"title":"اختبار إشعارات استوريك","body":"إذا وصلتك هذه الرسالة، فالإشعارات التجريبية تعمل بنجاح.","segment":"all"}'
