@@ -10,6 +10,14 @@ const data = JSON.parse(await fs.readFile(inputPath, "utf8"));
 for (const key of ["categories", "statuses", "photoStatuses"]) {
   if (!Array.isArray(data[key])) throw new Error(`Missing array: ${key}`);
 }
+for (const kind of ["statuses", "photoStatuses"]) {
+  for (let i = 0; i < data[kind].length; i++) {
+    const id = data[kind][i]?.id;
+    if (!Number.isSafeInteger(id) || id < 0) {
+      throw new Error(`${kind}[${i}] has an invalid id; expected a non-negative integer. Nothing was published.`);
+    }
+  }
+}
 const digest = createHash("sha256").update(JSON.stringify(data)).digest("hex").slice(0, 16);
 const version = `${data.version || "storyk"}-${digest}`;
 const headers = { "content-type": "application/json", authorization: `Bearer ${adminToken}` };
