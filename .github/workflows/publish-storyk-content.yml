@@ -1,0 +1,36 @@
+name: Publish STORYK Content Without Android Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Restore STORYK content source
+        run: |
+          unzip -q STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
+          test -f storyk_native/app/src/main/assets/storyk_data.json
+
+      - name: Publish content to Cloudflare and notify about newly added statuses
+        working-directory: cloudflare/worker
+        env:
+          STORYK_ADMIN_TOKEN: ${{ secrets.STORYK_ADMIN_TOKEN }}
+          API_BASE: "https://storyk-api.mhmdwdbdallhasmayl234.workers.dev"
+        run: |
+          set -euo pipefail
+          test -n "$STORYK_ADMIN_TOKEN"
+          node scripts/publish-content.mjs ../../storyk_native/app/src/main/assets/storyk_data.json "$API_BASE" "$STORYK_ADMIN_TOKEN"
+          curl -fsS "$API_BASE/api/v1/health"
