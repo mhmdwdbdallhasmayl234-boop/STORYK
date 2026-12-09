@@ -103,6 +103,63 @@ new_list = 'val filteredPhotos = photos.filter { (photoCategory == "الكل" ||
 if old_list not in s: raise SystemExit("Filtered photo list anchor missing")
 s = s.replace(old_list, new_list, 1)
 
+
+# Open a selected home-feed status in a spacious, near-full-screen reader.
+# This avoids tiny preview areas while preserving the existing home layout.
+state_anchor = '    var selectedPhoto by remember { mutableStateOf<PhotoStatus?>(null) }'
+if 'var selectedStatus by remember { mutableStateOf<StoryStatus?>(null) }' not in s:
+    if state_anchor not in s:
+        raise SystemExit("selectedPhoto state anchor missing")
+    s = s.replace(state_anchor, state_anchor + '\n    var selectedStatus by remember { mutableStateOf<StoryStatus?>(null) }', 1)
+
+dialog_anchor = '        selectedPhoto?.let { photo ->'
+status_dialog = '''        selectedStatus?.let { status ->
+            Dialog(onDismissRequest = { selectedStatus = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+                Column(
+                    Modifier.fillMaxWidth(0.94f).fillMaxHeight(0.86f)
+                        .background(if (darkMode) Color(0xFF172333) else Color.White, RoundedCornerShape(26.dp))
+                        .padding(horizontal = 20.dp, vertical = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("حالة مختارة من استوريك", color = if (darkMode) Color(0xFFBDE8D8) else Mint, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        TextButton(onClick = { selectedStatus = null }) { Text("إغلاق", fontSize = 15.sp) }
+                    }
+                    Box(Modifier.weight(1f).fillMaxWidth().background(if (darkMode) Color(0xFF203447) else Color(0xFFF1F7F4), RoundedCornerShape(22.dp)).padding(22.dp), contentAlignment = Alignment.Center) {
+                        Text(status.text, modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), color = if (darkMode) Color.White else Ink, textAlign = TextAlign.Center, fontSize = 24.sp, lineHeight = 39.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = {
+                            val clipboard = android.content.ClipData.newPlainText("STORYK", status.text)
+                            (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(clipboard)
+                            Toast.makeText(context, "تم نسخ الحالة", Toast.LENGTH_SHORT).show()
+                        }) { Text("نسخ", fontSize = 15.sp) }
+                        val isLiked = favorites.contains(status.id.toString())
+                        TextButton(onClick = {
+                            if (isLiked) favorites.remove(status.id.toString()) else favorites.add(status.id.toString())
+                            onFavoritesChanged(favorites.toSet())
+                            Toast.makeText(context, if (isLiked) "أزيلت من المفضلة" else "أضيفت للمفضلة", Toast.LENGTH_SHORT).show()
+                        }) { Text(if (isLiked) "♥ في المفضلة" else "♡ المفضلة", color = Color(0xFFE34D68), fontSize = 15.sp) }
+                        TextButton(onClick = {
+                            val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, status.text + "\\n— استوريك STORYK") }
+                            context.startActivity(Intent.createChooser(send, "مشاركة الحالة"))
+                        }) { Text("مشاركة", fontSize = 15.sp) }
+                    }
+                }
+            }
+        }
+'''
+if 'حالة مختارة من استوريك' not in s:
+    if dialog_anchor not in s: raise SystemExit("dialog insertion anchor missing")
+    s=s.replace(dialog_anchor,status_dialog+dialog_anchor,1)
+
+card_anchor='''                        Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = if (darkMode) Color(0xFF1B2736) else Color.White), elevation = CardDefaults.cardElevation(1.dp)) {'''
+card_new='''                        Card(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().clickable { selectedStatus = status }, colors = CardDefaults.cardColors(containerColor = if (darkMode) Color(0xFF1B2736) else Color.White), elevation = CardDefaults.cardElevation(1.dp)) {'''
+if 'clickable { selectedStatus = status }' not in s:
+    if card_anchor not in s: raise SystemExit("status card anchor missing")
+    s=s.replace(card_anchor,card_new,1)
+
+
 p.write_text(s, encoding="utf-8")
 
 # Ensure Compose scrolling imports exist (the source archive may not include them).
