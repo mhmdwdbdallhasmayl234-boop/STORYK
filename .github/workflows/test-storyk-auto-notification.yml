@@ -1,0 +1,58 @@
+name: Test STORYK Automatic New-Status Notification
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Prepare one temporary test status
+        run: |
+          set -euo pipefail
+          unzip -q STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const p = 'storyk_native/app/src/main/assets/storyk_data.json';
+          const data = JSON.parse(fs.readFileSync(p, 'utf8'));
+          if (!Array.isArray(data.statuses) || data.statuses.length === 0) {
+            throw new Error('No existing text status available to clone safely');
+          }
+          const id = 'storyk-auto-notification-test-20261209';
+          if (data.statuses.some(x => String(x.id) === id)) {
+            throw new Error('Test status already exists; refusing to duplicate it');
+          }
+          const sample = data.statuses[0];
+          const test = { ...sample, id };
+          const message = 'هذه حالة اختبار مؤقتة للتأكد من وصول الإشعار التلقائي في استوريك.';
+          for (const key of ['text', 'content', 'body', 'title', 'description']) {
+            if (Object.prototype.hasOwnProperty.call(test, key)) test[key] = message;
+          }
+          data.statuses.push(test);
+          data.version = String(data.version || 'storyk') + '-auto-notification-test';
+          fs.writeFileSync(p, JSON.stringify(data, null, 2) + '\n');
+          console.log('Prepared exactly one temporary test status.');
+          NODE
+
+      - name: Publish test status and trigger automatic notification
+        working-directory: cloudflare/worker
+        env:
+          STORYK_ADMIN_TOKEN: ${{ secrets.STORYK_ADMIN_TOKEN }}
+          API_BASE: "https://storyk-api.mhmdwdbdallhasmayl234.workers.dev"
+        run: |
+          set -euo pipefail
+          test -n "$STORYK_ADMIN_TOKEN"
+          node scripts/publish-content.mjs ../../storyk_native/app/src/main/assets/storyk_data.json "$API_BASE" "$STORYK_ADMIN_TOKEN"
+          curl -fsS "$API_BASE/api/v1/health"
