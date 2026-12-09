@@ -30,8 +30,8 @@ jobs:
           if (!Array.isArray(data.statuses) || data.statuses.length === 0) {
             throw new Error('No existing text status available to clone safely');
           }
-          const id = 'storyk-auto-notification-test-20261209';
-          if (data.statuses.some(x => String(x.id) === id)) {
+          const id = 987654321;
+          if (data.statuses.some(x => String(x.id) === String(id))) {
             throw new Error('Test status already exists; refusing to duplicate it');
           }
           const sample = data.statuses[0];
