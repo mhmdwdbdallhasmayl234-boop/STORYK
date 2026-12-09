@@ -98,8 +98,8 @@ source.write_text(s, encoding="utf-8")
 # Cloud sync is a release feature; increment Android version for the one final package.
 gradle_file = project / "app/build.gradle.kts"
 g = gradle_file.read_text(encoding="utf-8")
-g, code_count = re.subn(r"versionCode\s*=\s*\d+", "versionCode = 4", g, count=1)
-g, name_count = re.subn(r'versionName\s*=\s*"[^"]+"', 'versionName = "1.0.3"', g, count=1)
+g, code_count = re.subn(r"versionCode\s*=\s*\d+", "versionCode = 5", g, count=1)
+g, name_count = re.subn(r'versionName\s*=\s*"[^"]+"', 'versionName = "1.0.4"', g, count=1)
 if code_count != 1 or name_count != 1:
     raise SystemExit("Could not safely update Android versionCode/versionName")
 gradle_file.write_text(g, encoding="utf-8")
