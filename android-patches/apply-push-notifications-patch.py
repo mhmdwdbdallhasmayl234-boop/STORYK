@@ -156,9 +156,9 @@ if "الإشعارات والرسائل 🔔" not in patch:
     if marker not in patch: raise SystemExit("Settings insertion marker missing in UI patch")
     patch = patch.replace(marker, insert, 1)
     # state variable inserted into generated Compose function
-    state = '    var showFavorites by remember { mutableStateOf(false) }'
-    if state not in patch: raise SystemExit("showFavorites state marker missing")
-    patch = patch.replace(state, state + '\\n    var notificationsEnabled by remember { mutableStateOf(true) }', 1)
+    context_marker = '    val context = LocalContext.current'
+    if context_marker not in patch: raise SystemExit("Compose context marker missing")
+    patch = patch.replace(context_marker, context_marker + '\\n    var notificationsEnabled by remember { mutableStateOf(context.getSharedPreferences("storyk", android.content.Context.MODE_PRIVATE).getBoolean("notifications_enabled", true)) }', 1)
     ui.write_text(patch, encoding="utf-8")
 
 print("FCM Android service, token registration, notification channel, and settings toggle installed.")
