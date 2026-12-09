@@ -104,6 +104,9 @@ async function importChunk(request: Request, env: Env): Promise<Response> {
   for (let i = 0; i < data.items.length; i++) {
     const item = data.items[i];
     if (!item || item.id === undefined) return json({ error: `invalid_item_${i}` }, 400);
+    if ((data.kind === "statuses" || data.kind === "photoStatuses") && (!Number.isSafeInteger(item.id) || item.id < 0)) {
+      return json({ error: `invalid_status_id_${i}`, expected: "non-negative integer" }, 400);
+    }
     statements.push(env.DB.prepare(
       "INSERT OR REPLACE INTO content_items(version,kind,item_id,sort_order,payload_json) VALUES(?,?,?,?,?)"
     ).bind(String(data.version), data.kind, String(item.id), Number(data.offset || 0) + i, JSON.stringify(item)));
