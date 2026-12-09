@@ -1,6 +1,7 @@
 export interface Env {
   DB: D1Database;
   ADMIN_TOKEN: string;
+  FCM_SERVICE_ACCOUNT_JSON?: string;
 }
 
 const json = (value: unknown, status = 200, headers: HeadersInit = {}) =>
@@ -140,6 +141,60 @@ async function commitImport(request: Request, env: Env): Promise<Response> {
   return json({ ok: true, version: String(data.version), updatedAt, counts: expected });
 }
 
+
+function b64url(bytes: Uint8Array): string {
+  let s = ""; for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+}
+function pemBytes(pem: string): Uint8Array {
+  const raw = atob(pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, ""));
+  return Uint8Array.from(raw, ch => ch.charCodeAt(0));
+}
+async function fcmToken(sa: any): Promise<string> {
+  const now = Math.floor(Date.now()/1000);
+  const enc = new TextEncoder();
+  const head = b64url(enc.encode(JSON.stringify({alg:"RS256",typ:"JWT"})));
+  const claim = b64url(enc.encode(JSON.stringify({iss:sa.client_email,scope:"https://www.googleapis.com/auth/firebase.messaging",aud:sa.token_uri||"https://oauth2.googleapis.com/token",iat:now,exp:now+3600})));
+  const unsigned = head+"."+claim;
+  const key = await crypto.subtle.importKey("pkcs8",pemBytes(sa.private_key),{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,enc.encode(unsigned)));
+  const assertion = unsigned+"."+b64url(sig);
+  const r = await fetch(sa.token_uri||"https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion})});
+  const j:any = await r.json(); if(!r.ok||!j.access_token) throw new Error("fcm_oauth_failed"); return j.access_token;
+}
+async function deviceRegister(request:Request,env:Env):Promise<Response>{
+  const d=await readJson(request); const token=typeof d?.token==="string"?d.token.trim():"";
+  if(token.length<30||token.length>4096)return json({error:"invalid_token"},400);
+  const segment=typeof d.segment==="string"?d.segment.slice(0,40):"all";
+  await env.DB.prepare("INSERT INTO device_tokens(token,segment,updated_at) VALUES(?,?,?) ON CONFLICT(token) DO UPDATE SET segment=excluded.segment,updated_at=excluded.updated_at").bind(token,segment,new Date().toISOString()).run();
+  return json({ok:true});
+}
+async function deviceUnregister(request:Request,env:Env):Promise<Response>{
+  const d=await readJson(request); const token=typeof d?.token==="string"?d.token.trim():"";
+  if(!token)return json({error:"invalid_token"},400);
+  await env.DB.prepare("DELETE FROM device_tokens WHERE token=?").bind(token).run(); return json({ok:true});
+}
+async function sendPush(request:Request,env:Env):Promise<Response>{
+  if(!authorized(request,env))return json({error:"unauthorized"},401);
+  if(!env.FCM_SERVICE_ACCOUNT_JSON)return json({error:"fcm_service_account_not_configured"},503);
+  const d=await readJson(request); const title=typeof d?.title==="string"?d.title.trim().slice(0,90):"";
+  const body=typeof d?.body==="string"?d.body.trim().slice(0,900):""; const segment=typeof d?.segment==="string"?d.segment:"all";
+  if(!title||!body)return json({error:"title_and_body_required"},400);
+  let sa:any; try{sa=JSON.parse(env.FCM_SERVICE_ACCOUNT_JSON)}catch{return json({error:"invalid_fcm_service_account"},500)}
+  if(!sa.project_id||!sa.client_email||!sa.private_key)return json({error:"invalid_fcm_service_account_fields"},500);
+  const rows=segment==="all"?await env.DB.prepare("SELECT token FROM device_tokens").all<{token:string}>():await env.DB.prepare("SELECT token FROM device_tokens WHERE segment=?").bind(segment).all<{token:string}>();
+  const tokens=rows.results.map(x=>x.token); if(!tokens.length)return json({ok:true,sent:0,failed:0});
+  const access=await fcmToken(sa); let sent=0,failed=0; const invalid:string[]=[];
+  for(let i=0;i<tokens.length;i+=100){
+    await Promise.all(tokens.slice(i,i+100).map(async token=>{
+      const r=await fetch("https://fcm.googleapis.com/v1/projects/"+sa.project_id+"/messages:send",{method:"POST",headers:{authorization:"Bearer "+access,"content-type":"application/json"},body:JSON.stringify({message:{token,notification:{title,body},android:{priority:"HIGH",notification:{channel_id:"storyk_messages",sound:"default"}},data:{open:"storyk_home"}}})});
+      if(r.ok){sent++;return;} failed++; const e=await r.text(); if(r.status===404||/UNREGISTERED|registration-token-not-registered/.test(e))invalid.push(token);
+    }));
+  }
+  for(let i=0;i<invalid.length;i+=50)await env.DB.batch(invalid.slice(i,i+50).map(t=>env.DB.prepare("DELETE FROM device_tokens WHERE token=?").bind(t)));
+  return json({ok:true,sent,failed,removedInvalidTokens:invalid.length,segment});
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     if (request.method === "OPTIONS") return withCors(new Response(null, { status: 204 }));
@@ -157,6 +212,12 @@ export default {
         response = await importChunk(request, env);
       } else if (request.method === "POST" && url.pathname === "/api/v1/admin/import/commit") {
         response = await commitImport(request, env);
+      } else if (request.method === "POST" && url.pathname === "/api/v1/devices/register") {
+        response = await deviceRegister(request, env);
+      } else if (request.method === "POST" && url.pathname === "/api/v1/devices/unregister") {
+        response = await deviceUnregister(request, env);
+      } else if (request.method === "POST" && url.pathname === "/api/v1/admin/notifications/send") {
+        response = await sendPush(request, env);
       } else {
         response = json({ error: "not_found" }, 404);
       }
