@@ -9,6 +9,7 @@ on:
       - 'android-patches/apply-home-reading-patch.py'
       - 'android-patches/apply-push-notifications-patch.py'
       - 'android-patches/apply-firebase-sdk-patch.py'
+      - 'android-patches/apply-safe-status-id-patch.py'
 
 concurrency:
   group: storyk-native-android-build
@@ -29,12 +30,13 @@ jobs:
           test -f STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
           unzip -t STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
 
-      - name: Extract project
+      - name: Extract project and apply safe ID parsing
         run: |
           unzip -q STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
           test -d storyk_native
           python3 android-patches/apply-ui-patch.py
           python3 android-patches/apply-home-reading-patch.py
+          python3 android-patches/apply-safe-status-id-patch.py
           python3 -m py_compile android-patches/apply-cloudflare-patch.py
           node --check cloudflare/worker/scripts/publish-content.mjs
 
@@ -96,7 +98,7 @@ jobs:
             SUBDOMAIN="$(printf '%s' "$UPDATED_SUBDOMAIN" | jq -r '.result.subdomain // empty')"
           fi
           if [ -z "$SUBDOMAIN" ]; then
-            echo "Could not enable the workers.dev subdomain. Check Cloudflare account onboarding/terms and rerun." >&2
+            echo "Could not enable the workers.dev subdomain." >&2
             exit 1
           fi
 
@@ -115,16 +117,9 @@ jobs:
 
           npx wrangler d1 migrations apply storyk-db --remote
           printf '%s' "$STORYK_ADMIN_TOKEN" | npx wrangler secret put ADMIN_TOKEN
-          if [ -n "${FCM_SERVICE_ACCOUNT_JSON:-}" ]; then
-            printf '%s' "$FCM_SERVICE_ACCOUNT_JSON" | npx wrangler secret put FCM_SERVICE_ACCOUNT_JSON
-          fi
           npx wrangler deploy
 
           API_BASE="https://storyk-api.$SUBDOMAIN.workers.dev"
-
-          # A newly-created workers.dev route can take a short time to become
-          # reachable at the edge. Wait for the deployed Worker itself before
-          # attempting the authenticated content import.
           READY=0
           for attempt in $(seq 1 20); do
             HEALTH="$(curl -sS "$API_BASE/api/v1/health" || true)"
@@ -132,28 +127,20 @@ jobs:
               READY=1
               break
             fi
-            echo "Waiting for STORYK Worker route ($attempt/20)..."
             sleep 3
           done
-          if [ "$READY" -ne 1 ]; then
-            echo "STORYK Worker did not become healthy at $API_BASE/api/v1/health" >&2
-            printf '%s\\n' "$HEALTH" | head -c 1000 >&2
-            exit 1
-          fi
-
+          test "$READY" -eq 1
           node scripts/publish-content.mjs ../../storyk_native/app/src/main/assets/storyk_data.json "$API_BASE" "$STORYK_ADMIN_TOKEN"
           curl -fsS "$API_BASE/api/v1/health" | jq -e '.ok == true'
           curl -fsS "$API_BASE/api/v1/bootstrap" | jq -e '(.categories | length > 0) and (.statuses | length > 0) and (.photoStatuses | length > 0)'
           echo "api_base=$API_BASE" >> "$GITHUB_OUTPUT"
 
       - name: Apply Android Cloudflare sync patch
-        working-directory: .
         env:
           STORYK_API_BASE_URL: ${{ steps.cloudflare.outputs.api_base }}
         run: python3 android-patches/apply-cloudflare-patch.py
 
       - name: Configure Firebase Android SDK
-        working-directory: .
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
