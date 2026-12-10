@@ -167,7 +167,7 @@ if "الإشعارات والرسائل 🔔" not in src:
     if settings_marker not in src: raise SystemExit("Settings insertion marker missing in generated activity")
     src = src.replace(settings_marker, settings_card, 1)
 callback = """
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 7301) StorykPush.permissionResult(this, grantResults.isNotEmpty() && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED)
     }
