@@ -12,6 +12,7 @@ on:
       - 'android-patches/apply-firebase-sdk-patch.py'
       - 'android-patches/apply-safe-status-id-patch.py'
       - 'android-patches/apply-cloudflare-patch.py'
+      - 'android-patches/apply-remote-ui-config-patch.py'
       - '.github/workflows/build-storyk-android.yml'
 
 concurrency:
@@ -145,6 +146,9 @@ jobs:
         env:
           STORYK_API_BASE_URL: ${{ steps.cloudflare.outputs.api_base }}
         run: python3 android-patches/apply-cloudflare-patch.py
+
+      - name: Apply remote UI configuration patch
+        run: python3 android-patches/apply-remote-ui-config-patch.py
 
       - name: Configure Firebase Android SDK
         env:
