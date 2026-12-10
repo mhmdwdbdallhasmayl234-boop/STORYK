@@ -9,7 +9,7 @@ start = '''                if (!showFavorites) {
 end = '''                } else Text("حالاتك المفضلة", modifier = Modifier.padding(16.dp), fontWeight = FontWeight.Bold, color = if (darkMode) Color.White else Ink)'''
 replacement = '''                if (!showFavorites) {
                     val categoryCounts = remember(statuses) { statuses.groupingBy { it.cat }.eachCount() }
-                    val homeCategories = categories.filter { it.id != "mine" }.take(6)
+                    val homeCategories = categories.filter { it.id != "mine" }
                     val featuredStatuses = statuses.filter { it.cat != "mine" }.take(8)
                     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
