@@ -13,6 +13,7 @@ on:
       - 'android-patches/apply-safe-status-id-patch.py'
       - 'android-patches/apply-cloudflare-patch.py'
       - 'android-patches/apply-remote-ui-config-patch.py'
+      - 'android-patches/apply-saved-designs-patch.py'
       - '.github/workflows/build-storyk-android.yml'
 
 concurrency:
@@ -149,6 +150,9 @@ jobs:
 
       - name: Apply remote UI configuration patch
         run: python3 android-patches/apply-remote-ui-config-patch.py
+
+      - name: Apply persistent saved designs patch
+        run: python3 android-patches/apply-saved-designs-patch.py
 
       - name: Configure Firebase Android SDK
         env:
