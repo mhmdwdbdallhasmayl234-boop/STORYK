@@ -78,6 +78,7 @@ jobs:
           test -n "$CLOUDFLARE_API_TOKEN"
           test -n "$CLOUDFLARE_ACCOUNT_ID"
           test -n "$STORYK_ADMIN_TOKEN"
+          test -n "$FCM_SERVICE_ACCOUNT_JSON"
 
           API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
           DB_LIST="$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/d1/database?per_page=100")"
@@ -121,6 +122,7 @@ jobs:
 
           npx wrangler d1 migrations apply storyk-db --remote
           printf '%s' "$STORYK_ADMIN_TOKEN" | npx wrangler secret put ADMIN_TOKEN
+          printf '%s' "$FCM_SERVICE_ACCOUNT_JSON" | npx wrangler secret put FCM_SERVICE_ACCOUNT_JSON
           npx wrangler deploy
 
           API_BASE="https://storyk-api.$SUBDOMAIN.workers.dev"
