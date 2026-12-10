@@ -3,7 +3,7 @@ from pathlib import Path
 p = Path("storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt")
 s = p.read_text(encoding="utf-8")
 
-# Replace the plain vertical category list with a two-column card grid.
+# Replace the plain vertical category list with a three-column card grid.
 old = '''                } else if (page == "categories") {
                     LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         item { Text("أقسام استوريك", color = if (darkMode) Color.White else Ink, fontWeight = FontWeight.Bold, fontSize = 22.sp) }
@@ -15,7 +15,7 @@ new = '''                } else if (page == "categories") {
                     val categoryCards = listOf(StoryCategory("all", "كل الحالات", "✨")) + categories.filter { it.id != "mine" }
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         item { Text("أقسام استوريك", color = if (darkMode) Color.White else Ink, fontWeight = FontWeight.Bold, fontSize = 22.sp) }
-                        items(categoryCards.chunked(2)) { rowItems ->
+                        items(categoryCards.chunked(3)) { rowItems ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 rowItems.forEach { category ->
                                     val isAll = category.id == "all"
