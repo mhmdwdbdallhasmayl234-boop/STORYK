@@ -34,34 +34,26 @@ async function bootstrap(request: Request, env: Env): Promise<Response> {
   const cached = await caches.default.match(cacheKey);
   if (cached) {
     const cachedEtag = cached.headers.get("etag") || "";
-    if (request.headers.get("if-none-match") === cachedEtag) {
-      return new Response(null, { status: 304, headers: { etag: cachedEtag, "cache-control": "public, max-age=60" } });
-    }
+    if (request.headers.get("if-none-match") === cachedEtag) return new Response(null, { status: 304, headers: { etag: cachedEtag, "cache-control": "public, max-age=60" } });
     return cached;
   }
   const meta = await currentVersion(env.DB);
-  const etag = '"' + meta.version + '"';
-  const result = await env.DB.prepare(
-    "SELECT kind, payload_json FROM content_items WHERE version = ? ORDER BY kind, sort_order, item_id"
-  ).bind(meta.version).all<{kind:string;payload_json:string}>();
+  const uiRow = await env.DB.prepare("SELECT value FROM app_meta WHERE key='ui_config'").first<{value:string}>();
+  const uiUpdated = await env.DB.prepare("SELECT value FROM app_meta WHERE key='ui_config_updated_at'").first<{value:string}>();
+  const uiConfig = safeUiConfig(uiRow?.value);
+  const etag = '"' + meta.version + "-" + (uiUpdated?.value || "0") + '"';
+  const result = await env.DB.prepare("SELECT kind, payload_json FROM content_items WHERE version = ? ORDER BY kind, sort_order, item_id")
+    .bind(meta.version).all<{kind:string;payload_json:string}>();
   const grouped: Record<string, string[]> = { categories: [], statuses: [], photoStatuses: [] };
-  for (const row of result.results) {
-    const target = grouped[row.kind];
-    if (target) target.push(row.payload_json);
-  }
+  for (const row of result.results) { const target = grouped[row.kind]; if (target) target.push(row.payload_json); }
   const body = '{"app":"STORYK","brand":"استوريك","version":' + JSON.stringify(meta.version) +
     ',"updatedAt":' + JSON.stringify(meta.updatedAt) + ',"language":"ar"' +
     ',"categories":[' + grouped.categories.join(",") + ']' +
     ',"statuses":[' + grouped.statuses.join(",") + ']' +
-    ',"photoStatuses":[' + grouped.photoStatuses.join(",") + ']}';
-  const response = new Response(body, {
-    status: 200,
-    headers: { "content-type": "application/json; charset=utf-8", etag, "cache-control": "public, max-age=60" },
-  });
+    ',"photoStatuses":[' + grouped.photoStatuses.join(",") + '],"uiConfig":' + JSON.stringify(uiConfig) + '}';
+  const response = new Response(body, { status: 200, headers: { "content-type": "application/json; charset=utf-8", etag, "cache-control": "public, max-age=60" } });
   await caches.default.put(cacheKey, response.clone());
-  if (request.headers.get("if-none-match") === etag) {
-    return new Response(null, { status: 304, headers: { etag, "cache-control": "public, max-age=60" } });
-  }
+  if (request.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers: { etag, "cache-control": "public, max-age=60" } });
   return response;
 }
 
