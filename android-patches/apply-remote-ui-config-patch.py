@@ -17,7 +17,7 @@ if old in s:
 elif "val rawCategories =" not in s:
     raise SystemExit("Category parsing anchor missing")
 
-old_call = 'StorykApp(loaded.first, loaded.second, loaded.third, saved, prefs.getBoolean("dark_mode", true),'
+old_call = 'StorykApp(loaded.first, loaded.second, loaded.third, saved, prefs.getBoolean("dark_mode", false),'
 new_call = 'StorykApp(loaded.first, loaded.second, loaded.third, saved, prefs.getBoolean("dark_mode", true), prefs.getString("remote_accent", "#16A085") ?: "#16A085", prefs.getString("remote_home_title", "كل حالة بتحكي حكاية") ?: "كل حالة بتحكي حكاية", prefs.getString("remote_home_subtitle", "مكتبة حالات سودانية وعربية، وصور تعبّر عن إحساسك.") ?: "مكتبة حالات سودانية وعربية، وصور تعبّر عن إحساسك.",'
 if old_call in s:
     s = s.replace(old_call, new_call, 1)
