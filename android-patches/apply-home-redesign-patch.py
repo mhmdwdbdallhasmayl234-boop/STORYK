@@ -70,7 +70,7 @@ if save_anchor in s:
 elif 'Text("نسخ نص التصميم")' not in s:
     raise SystemExit("Design save button anchor not found")
 
-s = s.replace('prefs.getBoolean("dark_mode", true)', 'prefs.getBoolean("dark_mode", false)', 1)
+# Preserve the app's existing startup theme preference; do not force light mode.
 s = s.replace('private val Mint = Color(0xFF16A085)', 'private val Mint = Color(0xFF6C2BD9)', 1)
 p.write_text(s, encoding="utf-8")
 print("STORYK home redesign applied.")
