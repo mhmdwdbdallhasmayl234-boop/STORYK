@@ -73,6 +73,53 @@ async function readJson(request: Request): Promise<any | null> {
   try { return await request.json(); } catch { return null; }
 }
 
+
+const DEFAULT_UI_CONFIG = {
+  accentColor: "#16A085",
+  hiddenCategories: [],
+  categoryOrder: [],
+  homeTitle: "كل حالة بتحكي حكاية",
+  homeSubtitle: "حالات سودانية وعربية تعبّر عنك",
+  showDailyFeature: true
+};
+const ALLOWED_CATEGORY_IDS = new Set(["love","sad","separation","longing","joy","religion","dua","daily","success","sudan","society","wisdom","poetry","morning","pride","faith","mine"]);
+function safeUiConfig(raw?: string): Record<string, unknown> {
+  try {
+    const parsed = raw ? JSON.parse(raw) : {};
+    return {
+      accentColor: typeof parsed.accentColor === "string" && /^#[0-9A-Fa-f]{6}$/.test(parsed.accentColor) ? parsed.accentColor : DEFAULT_UI_CONFIG.accentColor,
+      hiddenCategories: Array.isArray(parsed.hiddenCategories) ? parsed.hiddenCategories.filter((x: unknown) => typeof x === "string" && ALLOWED_CATEGORY_IDS.has(x)).slice(0, 30) : [],
+      categoryOrder: Array.isArray(parsed.categoryOrder) ? parsed.categoryOrder.filter((x: unknown) => typeof x === "string" && ALLOWED_CATEGORY_IDS.has(x)).slice(0, 30) : [],
+      homeTitle: typeof parsed.homeTitle === "string" ? parsed.homeTitle.slice(0, 60) : DEFAULT_UI_CONFIG.homeTitle,
+      homeSubtitle: typeof parsed.homeSubtitle === "string" ? parsed.homeSubtitle.slice(0, 100) : DEFAULT_UI_CONFIG.homeSubtitle,
+      showDailyFeature: typeof parsed.showDailyFeature === "boolean" ? parsed.showDailyFeature : true
+    };
+  } catch { return { ...DEFAULT_UI_CONFIG }; }
+}
+async function saveUiConfig(request: Request, env: Env): Promise<Response> {
+  if (!authorized(request, env)) return json({ error: "unauthorized" }, 401);
+  const data = await readJson(request);
+  if (!data || typeof data !== "object" || Array.isArray(data)) return json({ error: "invalid_ui_config" }, 400);
+  const keys = Object.keys(data);
+  const allowed = ["accentColor","hiddenCategories","categoryOrder","homeTitle","homeSubtitle","showDailyFeature"];
+  if (keys.some(key => !allowed.includes(key))) return json({ error: "unsupported_ui_config_key" }, 400);
+  if (data.accentColor !== undefined && (typeof data.accentColor !== "string" || !/^#[0-9A-Fa-f]{6}$/.test(data.accentColor))) return json({ error: "invalid_accent_color" }, 400);
+  for (const key of ["hiddenCategories","categoryOrder"]) {
+    if (data[key] !== undefined && (!Array.isArray(data[key]) || data[key].length > 30 || data[key].some((x: unknown) => typeof x !== "string" || !ALLOWED_CATEGORY_IDS.has(x)))) return json({ error: "invalid_" + key }, 400);
+  }
+  if (data.homeTitle !== undefined && (typeof data.homeTitle !== "string" || data.homeTitle.length > 60)) return json({ error: "invalid_home_title" }, 400);
+  if (data.homeSubtitle !== undefined && (typeof data.homeSubtitle !== "string" || data.homeSubtitle.length > 100)) return json({ error: "invalid_home_subtitle" }, 400);
+  if (data.showDailyFeature !== undefined && typeof data.showDailyFeature !== "boolean") return json({ error: "invalid_show_daily_feature" }, 400);
+  const merged = { ...DEFAULT_UI_CONFIG, ...safeUiConfig(JSON.stringify(data)) };
+  const updatedAt = new Date().toISOString();
+  await env.DB.batch([
+    env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) VALUES ('ui_config',?)").bind(JSON.stringify(merged)),
+    env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) VALUES ('ui_config_updated_at',?)").bind(updatedAt)
+  ]);
+  await caches.default.delete(new Request(new URL("/api/v1/bootstrap", request.url).toString()));
+  return json({ ok: true, uiConfig: merged, updatedAt });
+}
+
 async function startImport(request: Request, env: Env): Promise<Response> {
   if (!authorized(request, env)) return json({ error: "unauthorized" }, 401);
   const data = await readJson(request);
@@ -248,7 +295,9 @@ export default {
         response = await deviceRegister(request, env);
       } else if (request.method === "POST" && url.pathname === "/api/v1/devices/unregister") {
         response = await deviceUnregister(request, env);
-      } else if (request.method === "POST" && url.pathname === "/api/v1/admin/notifications/send") {
+      } else if (request.method === "POST" && url.pathname === "/api/v1/admin/ui-config") {
+        response = await saveUiConfig(request, env);
+      } else if (request.method === "POST" && (url.pathname === "/api/v1/admin/notifications/send" || url.pathname === "/api/v1/admin/announcements/send")) {
         response = await sendPush(request, env);
       } else {
         response = json({ error: "not_found" }, 404);
