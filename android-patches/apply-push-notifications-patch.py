@@ -86,6 +86,12 @@ object StorykPush {
         }
     }
 
+    fun permissionResult(context: Context, granted: Boolean) {
+        if (granted && context.getSharedPreferences("storyk", Context.MODE_PRIVATE).getBoolean("notifications_enabled", true)) {
+            FirebaseMessaging.getInstance().token.addOnSuccessListener { register(context, it) }
+        }
+    }
+
     fun register(context: Context, token: String) {
         if (!context.getSharedPreferences("storyk", Context.MODE_PRIVATE).getBoolean("notifications_enabled", true)) return
         context.getSharedPreferences("storyk", Context.MODE_PRIVATE).edit().putString("fcm_token", token).apply()
@@ -160,6 +166,18 @@ settings_card = '''                        item { Card(Modifier.fillMaxWidth(), 
 if "الإشعارات والرسائل 🔔" not in src:
     if settings_marker not in src: raise SystemExit("Settings insertion marker missing in generated activity")
     src = src.replace(settings_marker, settings_card, 1)
+callback = """
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 7301) StorykPush.permissionResult(this, grantResults.isNotEmpty() && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED)
+    }
+"""
+if "StorykPush.permissionResult(this" not in src:
+    class_anchor = "class MainActivity : ComponentActivity() {"
+    oncreate_anchor = "    override fun onCreate(savedInstanceState: Bundle?) {"
+    if class_anchor not in src or oncreate_anchor not in src:
+        raise SystemExit("MainActivity callback insertion anchors missing")
+    src = src.replace(oncreate_anchor, callback + "\n" + oncreate_anchor, 1)
 main.write_text(src, encoding="utf-8")
 
 print("FCM Android service, token registration, notification channel, and settings toggle installed.")
