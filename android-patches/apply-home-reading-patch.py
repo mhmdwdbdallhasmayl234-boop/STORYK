@@ -61,4 +61,4 @@ if old_card not in s:
 s = s.replace(old_card, new_card, 1)
 
 p.write_text(s, encoding="utf-8")
-print("Home status cards enlarged and category screen converted to a two-column card grid.")
+print("Home status cards enlarged and category screen converted to a three-column card grid.")
