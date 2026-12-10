@@ -7,7 +7,7 @@ start = '''                if (!showFavorites) {
                     val categoryCounts = remember(statuses) { statuses.groupingBy { it.cat }.eachCount() }
                     LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {'''
 end = '''                } else Text("حالاتك المفضلة", modifier = Modifier.padding(16.dp), fontWeight = FontWeight.Bold, color = if (darkMode) Color.White else Ink)'''
-replacement = '''                item {\n                if (!showFavorites) {
+replacement = '''                if (!showFavorites) {
                     val categoryCounts = remember(statuses) { statuses.groupingBy { it.cat }.eachCount() }
                     val homeCategories = categories.filter { it.id != "mine" }
                     val featuredStatuses = statuses.filter { it.cat != "mine" }.take(8)
@@ -49,7 +49,7 @@ replacement = '''                item {\n                if (!showFavorites) {
                             }
                         }
                     }
-                } else Text("حالاتك المفضلة", modifier = Modifier.padding(16.dp), fontWeight = FontWeight.Bold, color = if (darkMode) Color.White else Ink)\n                }'''
+                } else Text("حالاتك المفضلة", modifier = Modifier.padding(16.dp), fontWeight = FontWeight.Bold, color = if (darkMode) Color.White else Ink)'''
 if start in s and end in s:
     start_index = s.index(start)
     end_index = s.index(end, start_index) + len(end)
