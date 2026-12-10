@@ -50,8 +50,10 @@ replacement = '''                if (!showFavorites) {
                         }
                     }
                 } else Text("حالاتك المفضلة", modifier = Modifier.padding(16.dp), fontWeight = FontWeight.Bold, color = if (darkMode) Color.White else Ink)'''
-if start in s:
-    s = s.replace(start, replacement, 1)
+if start in s and end in s:
+    start_index = s.index(start)
+    end_index = s.index(end, start_index) + len(end)
+    s = s[:start_index] + replacement + s[end_index:]
 elif 'val homeCategories = categories.filter { it.id != "mine" }.take(6)' not in s:
     raise SystemExit("Home category strip anchor not found; refusing partial rewrite")
 
