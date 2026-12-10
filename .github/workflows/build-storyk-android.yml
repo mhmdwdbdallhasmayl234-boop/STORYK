@@ -14,6 +14,7 @@ on:
       - 'android-patches/apply-cloudflare-patch.py'
       - 'android-patches/apply-remote-ui-config-patch.py'
       - 'android-patches/apply-saved-designs-patch.py'
+      - 'android-patches/apply-home-redesign-patch.py'
       - '.github/workflows/build-storyk-android.yml'
 
 concurrency:
@@ -153,6 +154,9 @@ jobs:
 
       - name: Apply persistent saved designs patch
         run: python3 android-patches/apply-saved-designs-patch.py
+
+      - name: Apply redesigned STORYK home screen
+        run: python3 android-patches/apply-home-redesign-patch.py
 
       - name: Configure Firebase Android SDK
         env:
