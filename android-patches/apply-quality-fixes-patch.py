@@ -21,7 +21,15 @@ replace_once(
     'persistent design image picker'
 )
 replace_once('imagePicker.launch("image/*")', 'imagePicker.launch(arrayOf("image/*"))', 'open document picker invocation')
-replace_once('    val context = LocalContext.current\n', '', 'move context before image picker')
+# Remove the original context declaration after the picker, keeping the newly inserted one.
+marker = 'val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument())'
+pos = s.find(marker)
+if pos < 0:
+    raise SystemExit('open document picker marker missing')
+ctx = s.find('    val context = LocalContext.current\\n', pos + len(marker))
+if ctx < 0:
+    raise SystemExit('original context declaration after picker not found')
+s = s[:ctx] + s[ctx + len('    val context = LocalContext.current\\n'):]
 
 old_state = '''    val savedDesigns = remember { mutableStateListOf<String>().also { list ->
         try {
