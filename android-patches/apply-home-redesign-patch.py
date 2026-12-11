@@ -9,20 +9,18 @@ start = '''                if (!showFavorites) {
 end = '''                } else Text("حالاتك المفضلة", modifier = Modifier.padding(16.dp), fontWeight = FontWeight.Bold, color = if (darkMode) Color.White else Ink)'''
 replacement = '''                if (!showFavorites) {
                     val featuredStatuses = statuses.filter { it.cat != "mine" }.take(8)
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("⭐ الحالات المميزة", color = if (darkMode) Color.White else Ink, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
-                            TextButton(onClick = { page = "allstatuses"; selected = "all" }) { Text("عرض الكل ←", color = Mint, fontSize = 12.sp) }
+                            TextButton(onClick = { page = "allstatuses"; selected = "all"; showFavorites = false }) { Text("عرض كل الحالات ←", color = Mint, fontSize = 12.sp) }
                         }
-                        LazyRow(contentPadding = PaddingValues(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                            items(featuredStatuses, key = { "featured-${it.id}" }) { status ->
-                                Card(Modifier.width(238.dp).height(96.dp).clickable { selectedStatus = status }, shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = if (darkMode) Color(0xFF263447) else Color(0xFFF3EEFF)), elevation = CardDefaults.cardElevation(2.dp)) {
-                                    Column(Modifier.fillMaxSize().padding(11.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                                        Text(status.text, color = if (darkMode) Color.White else Ink, fontSize = 12.sp, lineHeight = 18.sp, maxLines = 3, textAlign = TextAlign.Right, modifier = Modifier.fillMaxWidth())
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                            Text("✦ استوريك", color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                            Text("اقرأ الحالة ←", color = Mint, fontSize = 10.sp)
-                                        }
+                        featuredStatuses.forEach { status ->
+                            Card(Modifier.fillMaxWidth().heightIn(min = 82.dp).clickable { selectedStatus = status }, shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = if (darkMode) Color(0xFF263447) else Color(0xFFF3EEFF)), elevation = CardDefaults.cardElevation(2.dp)) {
+                                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    Text(status.text, color = if (darkMode) Color.White else Ink, fontSize = 14.sp, lineHeight = 22.sp, maxLines = 3, textAlign = TextAlign.Right, modifier = Modifier.fillMaxWidth())
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text("✦ استوريك", color = Mint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Text("اقرأ الحالة ←", color = Mint, fontSize = 11.sp)
                                     }
                                 }
                             }
