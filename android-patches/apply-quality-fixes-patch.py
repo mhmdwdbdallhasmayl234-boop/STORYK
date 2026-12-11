@@ -233,3 +233,34 @@ new_actions = "                                if (selected != \"all\" && !showF
 replace_once(old_actions, new_actions, 'category save and copy actions')
 p.write_text(s, encoding='utf-8')
 print('Applied category-only save and copy buttons.')
+
+
+// Make the entire design studio vertically scrollable so the Save and Copy
+// controls remain reachable on short Android screens; keep the design library
+// in its own bounded list to avoid unbounded nested scrolling.
+p = Path('storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt')
+s = p.read_text(encoding='utf-8')
+changes = [
+    (
+        'Column(Modifier.padding(padding).fillMaxSize()) {',
+        'Column(Modifier.padding(padding).fillMaxSize().then(if (page == "designs") Modifier.verticalScroll(rememberScrollState()) else Modifier)) {',
+        'design studio vertical scrolling'
+    ),
+    (
+        'if (designItems.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center)',
+        'if (designItems.isEmpty()) Box(Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.Center)',
+        'empty design library height'
+    ),
+    (
+        'else LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {',
+        'else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {',
+        'bounded design library list'
+    )
+]
+for old, new, label in changes:
+    count = s.count(old)
+    if count != 1:
+        raise SystemExit(f'{label}: expected exactly one match, found {count}')
+    s = s.replace(old, new, 1)
+p.write_text(s, encoding='utf-8')
+print('Applied design studio scrolling fix: Save and Copy controls are reachable below the preview.')
