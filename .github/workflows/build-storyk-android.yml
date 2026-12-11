@@ -15,6 +15,7 @@ on:
       - 'android-patches/apply-remote-ui-config-patch.py'
       - 'android-patches/apply-saved-designs-patch.py'
       - 'android-patches/apply-home-redesign-patch.py'
+      - 'android-patches/apply-quality-fixes-patch.py'
       - '.github/workflows/build-storyk-android.yml'
 
 concurrency:
@@ -157,6 +158,9 @@ jobs:
 
       - name: Apply redesigned STORYK home screen
         run: python3 android-patches/apply-home-redesign-patch.py
+
+      - name: Apply final design persistence and search fixes
+        run: python3 android-patches/apply-quality-fixes-patch.py
 
       - name: Configure Firebase Android SDK
         env:
