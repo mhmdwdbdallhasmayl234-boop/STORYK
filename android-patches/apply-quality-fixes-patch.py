@@ -26,10 +26,10 @@ marker = 'val imagePicker = rememberLauncherForActivityResult(ActivityResultCont
 pos = s.find(marker)
 if pos < 0:
     raise SystemExit('open document picker marker missing')
-ctx = s.find('    val context = LocalContext.current\\n', pos + len(marker))
+ctx = s.find('    val context = LocalContext.current\n', pos + len(marker))
 if ctx < 0:
     raise SystemExit('original context declaration after picker not found')
-s = s[:ctx] + s[ctx + len('    val context = LocalContext.current\\n'):]
+s = s[:ctx] + s[ctx + len('    val context = LocalContext.current\n'):]
 
 old_state = '''    val savedDesigns = remember { mutableStateListOf<String>().also { list ->
         try {
