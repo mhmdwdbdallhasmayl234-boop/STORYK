@@ -112,3 +112,88 @@ replace_once(
 )
 p.write_text(s, encoding='utf-8')
 print('Quality patch applied: complete design snapshots and search query preservation.')
+
+
+# Final requested home and writer behavior fixes.
+# Rephrase the current generated text instead of selecting an unrelated status.
+start = s.find('    val regenerateWriterText: () -> Unit = {')
+end = s.find('\n\n    BackHandler', start)
+if start < 0 or end < 0:
+    raise SystemExit('writer generation block boundaries not found')
+writer_block = '''    val regenerateWriterText: () -> Unit = {
+        if (generatedText.isBlank()) {
+            val pool = statuses.filter { it.cat == writerCategory && it.cat != "mine" && (writerKeyword.isBlank() || it.text.contains(writerKeyword.trim(), ignoreCase = true)) }
+            val fallback = statuses.filter { it.cat == writerCategory && it.cat != "mine" }
+            val chosen = (if (pool.isNotEmpty()) pool else fallback).randomOrNull()
+            val base = chosen?.text ?: "ما لقينا حالة مناسبة؛ جرّب قسماً مختلفاً."
+            val opener = when (writerMood) {
+                "عميق" -> "ومن جوة القلب: "
+                "قوي" -> "بكل ثقة: "
+                "مرح" -> "وبكل بساطة يا زول: "
+                "متفائل" -> "لسه في أمل: "
+                else -> ""
+            }
+            generatedText = (opener + base + if (writerKeyword.isNotBlank()) "\\n\\n" + (if (writerDialect == "عربية فصحى") "كلمة اليوم" else "والكلمة البتختصر إحساسي") + ": " + writerKeyword.trim() + "." else "").trim()
+            lastGenerated = base
+        } else {
+            val prefixes = listOf("خليني أعبّر عنها بصورة مختلفة: ", "وبصياغة أقرب للقلب: ", "المعنى ذاته بكلمات جديدة: ", "اسمعها من زاوية تانية: ")
+            val oldPrefixes = listOf("ومن جوة القلب: ", "بكل ثقة: ", "وبكل بساطة يا زول: ", "لسه في أمل: ", "خليني أعبّر عنها بصورة مختلفة: ", "وبصياغة أقرب للقلب: ", "المعنى ذاته بكلمات جديدة: ", "اسمعها من زاوية تانية: ")
+            val core = oldPrefixes.fold(generatedText.trim()) { value, prefix -> value.removePrefix(prefix) }
+            val next = prefixes.firstOrNull { !generatedText.startsWith(it) } ?: prefixes.first()
+            generatedText = next + core
+        }
+    }'''
+s = s[:start] + writer_block + s[end:]
+
+# Remove the duplicate search field from the home hero; the top-bar search action remains.
+search_start = s.find('                    Row(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(14.dp))')
+if search_start < 0:
+    raise SystemExit('home search row start not found')
+search_end = s.find('\n                }\n                if (!showFavorites && selected == "all" && dailyStatus != null)', search_start)
+if search_end < 0:
+    raise SystemExit('home search row end not found')
+s = s[:search_start] + s[search_end:]
+
+# Move featured statuses into the same vertical LazyColumn as the regular status feed.
+featured_start = s.find('                if (!showFavorites) {\\n                    val featuredStatuses = statuses.filter')
+if featured_start < 0:
+    featured_start = s.find('                if (!showFavorites) {\n                    val featuredStatuses = statuses.filter')
+featured_end_marker = '                } else Text("حالاتك المفضلة", modifier = Modifier.padding(16.dp), fontWeight = FontWeight.Bold, color = if (darkMode) Color.White else Ink)'
+featured_end = s.find(featured_end_marker, featured_start)
+if featured_start < 0 or featured_end < 0:
+    raise SystemExit('featured statuses block boundaries not found')
+s = s[:featured_start] + '                if (showFavorites) Text("حالاتك المفضلة", modifier = Modifier.padding(16.dp), fontWeight = FontWeight.Bold, color = if (darkMode) Color.White else Ink)\n' + s[featured_end + len(featured_end_marker):]
+
+lazy_marker = '                else LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {\n                    items(visible, key = { it.id }) { status ->'
+lazy_replacement = '''                else LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (!showFavorites) item {
+                        val featuredStatuses = statuses.filter { it.cat != "mine" }.take(8)
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("⭐ الحالات المميزة", color = if (darkMode) Color.White else Ink, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+                                TextButton(onClick = { page = "allstatuses"; selected = "all"; showFavorites = false }) { Text("عرض كل الحالات ←", color = Mint, fontSize = 12.sp) }
+                            }
+                            featuredStatuses.forEach { status ->
+                                Card(Modifier.fillMaxWidth().heightIn(min = 82.dp).clickable { selectedStatus = status }, shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = if (darkMode) Color(0xFF263447) else Color(0xFFF3EEFF)), elevation = CardDefaults.cardElevation(2.dp)) {
+                                    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        Text(status.text, color = if (darkMode) Color.White else Ink, fontSize = 14.sp, lineHeight = 22.sp, maxLines = 3, textAlign = TextAlign.Right, modifier = Modifier.fillMaxWidth())
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                            Text("✦ استوريك", color = Mint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            Text("اقرأ الحالة ←", color = Mint, fontSize = 11.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    items(visible, key = { it.id }) { status ->'''
+if lazy_marker not in s:
+    raise SystemExit('main status LazyColumn marker not found')
+s = s.replace(lazy_marker, lazy_replacement, 1)
+
+# Keep the top-bar search control beside favorites and settings, and make its purpose explicit.
+s = s.replace('TextButton(onClick = { page = "allstatuses"; selected = "all"; showFavorites = false }) { Text("⌕", color = Color.White, fontSize = 25.sp) }',
+              'TextButton(onClick = { page = "allstatuses"; selected = "all"; showFavorites = false }) { Icon(Icons.Default.Search, contentDescription = "بحث في الحالات", tint = Color.White) }', 1)
+
+p.write_text(s, encoding="utf-8")
+print("Applied writer rephrase, home search relocation, and vertical featured feed fixes.")
