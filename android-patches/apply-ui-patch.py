@@ -4,6 +4,7 @@ s=p.read_text(encoding="utf-8")
 a=s.index('            } }, actions = {',s.index('Scaffold(containerColor'))
 b=s.index('        }) { padding ->',a)
 nav='''            } }, actions = {
+                TextButton(onClick = { page = "allstatuses"; selected = "all"; showFavorites = false; query = "" }) { Text("⌕", color = Color.White, fontSize = 25.sp) }
                 TextButton(onClick = { page = "settings"; showFavorites = false }) { Text("⚙", color = Color.White, fontSize = 22.sp) }
                 TextButton(onClick = { darkMode = !darkMode; onDarkModeChanged(darkMode) }) { Text(if (darkMode) "☀" else "☾", color = Color.White, fontSize = 20.sp) }
             }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Ink))
