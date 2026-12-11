@@ -1,4 +1,5 @@
 name: Inspect STORYK native and web sources
+# Source inspection refresh: 2026-12-11
 
 on:
   workflow_dispatch:
