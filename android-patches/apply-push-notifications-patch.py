@@ -295,3 +295,21 @@ _storyk_drawable.mkdir(parents=True, exist_ok=True)
 </vector>
 ''', encoding="utf-8")
 print("Launcher icon replaced with a speech/page symbol (no star or sparkle).")
+
+# Close the StorykApp composable scope before top-level image helper functions.
+# The legacy home-screen branch leaves one enclosing Compose scope open after
+# the unified LazyColumn replacement; without this closure Kotlin treats the
+# image helpers below as illegal local private functions.
+_scope_marker = "private fun studioPalette(preset: String): List<Color> = when (preset) {"
+if _storyk_src.count(_scope_marker) != 1:
+    raise SystemExit("Final scope repair: expected one top-level studioPalette helper")
+_scope_pos = _storyk_src.find(_scope_marker)
+_prefix = _storyk_src[:_scope_pos]
+if not _prefix.rstrip().endswith("}"):
+    raise SystemExit("Final scope repair: unexpected boundary before studioPalette")
+# Insert only if the immediately preceding structure has not already been fixed.
+if not _prefix.rstrip().endswith("}\n\n}"):
+    _storyk_src = _prefix.rstrip() + "\n}\n\n" + _storyk_src[_scope_pos:]
+    _storyk_kt.write_text(_storyk_src, encoding="utf-8")
+print("Final scope repair: StorykApp closed before top-level image helpers.")
+
