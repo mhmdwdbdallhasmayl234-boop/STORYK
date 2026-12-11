@@ -233,3 +233,29 @@ new_actions = "                                if (selected != \"all\" && !showF
 replace_once(old_actions, new_actions, 'category save and copy actions')
 p.write_text(s, encoding='utf-8')
 print('Applied category-only save and copy buttons.')
+
+# Apply always-visible design studio actions directly below the studio heading.
+p = Path('storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt')
+s = p.read_text(encoding='utf-8')
+heading = '                    Text("استوديو التصميم", modifier = Modifier.padding(start = 16.dp, top = 14.dp), color = if (darkMode) Color.White else Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)\\n'
+if s.count(heading) != 1:
+    raise SystemExit(f'design studio heading expected once, found {s.count(heading)}')
+actions = '''                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(onClick = {
+                            if (studioText.isNotBlank()) saveStoryImage(context, studioText.trim(), studioImageUri, studioBackground, studioTextColor, studioFontScale)
+                            else Toast.makeText(context, "اكتب النص أولاً", Toast.LENGTH_SHORT).show()
+                        }, modifier = Modifier.weight(1f)) { Text("💾 حفظ التصميم") }
+                        OutlinedButton(onClick = {
+                            if (studioText.isBlank()) Toast.makeText(context, "اكتب النص أولاً", Toast.LENGTH_SHORT).show()
+                            else {
+                                val clip = android.content.ClipData.newPlainText("STORYK design", studioText.trim())
+                                (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(clip)
+                                Toast.makeText(context, "تم نسخ نص التصميم", Toast.LENGTH_SHORT).show()
+                            }
+                        }, modifier = Modifier.weight(1f)) { Text("نسخ التصميم") }
+                    }
+'''
+s = s.replace(heading, heading + actions, 1)
+p.write_text(s, encoding='utf-8')
+print("Applied always-visible design studio actions.")
+
