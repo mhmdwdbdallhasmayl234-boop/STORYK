@@ -11,7 +11,8 @@ def replace_once(old, new, label):
 
 replace_once(
     'val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> studioImageUri = uri }',
-    '''val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    '''val context = LocalContext.current
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
             studioImageUri = uri
@@ -20,6 +21,7 @@ replace_once(
     'persistent design image picker'
 )
 replace_once('imagePicker.launch("image/*")', 'imagePicker.launch(arrayOf("image/*"))', 'open document picker invocation')
+replace_once('    val context = LocalContext.current\n', '', 'move context before image picker')
 
 old_state = '''    val savedDesigns = remember { mutableStateListOf<String>().also { list ->
         try {
