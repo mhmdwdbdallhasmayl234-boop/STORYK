@@ -136,11 +136,36 @@ writer_block = '''    val regenerateWriterText: () -> Unit = {
             generatedText = (opener + base + if (writerKeyword.isNotBlank()) "\\n\\n" + (if (writerDialect == "عربية فصحى") "كلمة اليوم" else "والكلمة البتختصر إحساسي") + ": " + writerKeyword.trim() + "." else "").trim()
             lastGenerated = base
         } else {
-            val prefixes = listOf("خليني أعبّر عنها بصورة مختلفة: ", "وبصياغة أقرب للقلب: ", "المعنى ذاته بكلمات جديدة: ", "اسمعها من زاوية تانية: ")
             val oldPrefixes = listOf("ومن جوة القلب: ", "بكل ثقة: ", "وبكل بساطة يا زول: ", "لسه في أمل: ", "خليني أعبّر عنها بصورة مختلفة: ", "وبصياغة أقرب للقلب: ", "المعنى ذاته بكلمات جديدة: ", "اسمعها من زاوية تانية: ")
-            val core = oldPrefixes.fold(generatedText.trim()) { value, prefix -> value.removePrefix(prefix) }
-            val next = prefixes.firstOrNull { !generatedText.startsWith(it) } ?: prefixes.first()
-            generatedText = next + core
+            var core = oldPrefixes.fold(generatedText.trim()) { value, prefix -> value.removePrefix(prefix) }.trim()
+            val replacements = if (writerDialect == "عربية فصحى") {
+                listOf("الحياة" to "الدنيا", "القلب" to "الفؤاد", "الأمل" to "الرجاء", "الناس" to "البشر", "جميل" to "رائع", "أحب" to "أعشق", "أحياناً" to "في بعض الأوقات")
+            } else {
+                listOf("الحياة" to "الدنيا", "القلب" to "الروح", "الأمل" to "الرجاء", "الناس" to "الخلق", "جميل" to "سمح", "أحب" to "بموت في", "أحياناً" to "مرات", "كثيراً" to "كتير")
+            }
+            var changed = false
+            for ((from, to) in replacements) {
+                if (core.contains(from) && !core.contains(to)) {
+                    core = core.replace(from, to)
+                    changed = true
+                }
+            }
+            val sentences = core.split(Regex("(?<=[.!؟])\\\\s+")).filter { it.isNotBlank() }
+            if (sentences.size > 1) {
+                core = (if (changed) sentences.drop(1) + sentences.first() else sentences.reversed()).joinToString(" ")
+                changed = true
+            }
+            if (!changed) {
+                val words = core.split(Regex("\\\\s+")).filter { it.isNotBlank() }
+                if (words.size >= 4) {
+                    val pivot = words.size / 2
+                    core = (words.drop(pivot) + words.take(pivot)).joinToString(" ")
+                } else {
+                    core = "بمعنى تاني: " + core
+                }
+            }
+            val next = listOf("خليني أعبّر عنها بصورة مختلفة: ", "وبصياغة أقرب للقلب: ", "المعنى ذاته بكلمات جديدة: ", "اسمعها من زاوية تانية: ").firstOrNull { !generatedText.startsWith(it) } ?: "صياغة جديدة: "
+            generatedText = (next + core).trim()
         }
     }'''
 s = s[:start] + writer_block + s[end:]
