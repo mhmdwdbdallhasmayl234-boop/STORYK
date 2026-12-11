@@ -234,13 +234,38 @@ replace_once(old_actions, new_actions, 'category save and copy actions')
 p.write_text(s, encoding='utf-8')
 print('Applied category-only save and copy buttons.')
 
-# Apply always-visible design studio actions directly below the studio heading.
+
+# Move the existing gallery-save and clipboard actions to the top of the studio.
 p = Path('storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt')
 s = p.read_text(encoding='utf-8')
-heading = '                    Text("استوديو التصميم", modifier = Modifier.padding(start = 16.dp, top = 14.dp), color = if (darkMode) Color.White else Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)\\n'
-if s.count(heading) != 1:
-    raise SystemExit(f'design studio heading expected once, found {s.count(heading)}')
-actions = '''                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+heading_start = s.find('Text("استوديو التصميم"')
+if heading_start < 0:
+    raise SystemExit('design studio heading marker not found')
+heading_end = s.find('\\n', heading_start)
+if heading_end < 0:
+    raise SystemExit('design studio heading line end not found')
+# Remove the former save-to-gallery control, which was below the preview.
+save_line = '                    Button(onClick = { if (studioText.isNotBlank()) saveStoryImage(context, studioText.trim(), studioImageUri, studioBackground, studioTextColor, studioFontScale) else Toast.makeText(context, "اكتب النص أولاً", Toast.LENGTH_SHORT).show() }, modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)) { Text("💾 حفظ التصميم في معرض الهاتف") }'
+if s.count(save_line) != 1:
+    raise SystemExit(f'old studio gallery-save control expected once, found {s.count(save_line)}')
+s = s.replace(save_line + '\\n', '', 1)
+# Remove the former copy control below the preview.
+copy_start = s.find('                    OutlinedButton(onClick = {\\n                        if (studioText.isBlank())', heading_start)
+if copy_start < 0:
+    raise SystemExit('old studio copy control start not found')
+copy_end_marker = '}, modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)) { Text("نسخ نص التصميم") }'
+copy_end = s.find(copy_end_marker, copy_start)
+if copy_end < 0:
+    raise SystemExit('old studio copy control end not found')
+copy_end += len(copy_end_marker)
+if s[copy_end:copy_end+1] == '\\n':
+    copy_end += 1
+s = s[:copy_start] + s[copy_end:]
+# Re-find the heading after removing the old controls and insert both actions directly below it.
+heading_start = s.find('Text("استوديو التصميم"')
+heading_end = s.find('\\n', heading_start)
+actions = '''
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(onClick = {
                             if (studioText.isNotBlank()) saveStoryImage(context, studioText.trim(), studioImageUri, studioBackground, studioTextColor, studioFontScale)
                             else Toast.makeText(context, "اكتب النص أولاً", Toast.LENGTH_SHORT).show()
@@ -255,7 +280,12 @@ actions = '''                    Row(Modifier.fillMaxWidth().padding(horizontal 
                         }, modifier = Modifier.weight(1f)) { Text("نسخ التصميم") }
                     }
 '''
-s = s.replace(heading, heading + actions, 1)
+if heading_start < 0 or heading_end < 0:
+    raise SystemExit('design studio heading unavailable for action insertion')
+s = s[:heading_end+1] + actions + s[heading_end+1:]
+p.write_text(s, encoding='utf-8')
+print("Moved design studio Save and Copy actions directly under its title.")
+
 p.write_text(s, encoding='utf-8')
 print("Applied always-visible design studio actions.")
 
