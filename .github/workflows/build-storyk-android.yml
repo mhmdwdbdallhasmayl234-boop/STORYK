@@ -16,6 +16,7 @@ on:
       - 'android-patches/apply-saved-designs-patch.py'
       - 'android-patches/apply-home-redesign-patch.py'
       - 'android-patches/apply-quality-fixes-patch.py'
+      - 'android-patches/apply-final-completion-patch.py'
       - '.github/workflows/build-storyk-android.yml'
 
 concurrency:
@@ -164,6 +165,15 @@ jobs:
 
       - name: Apply final requested home and content fixes
         run: python3 android-patches/apply-final-completion-patch.py
+
+      - name: Republish final Ramadan and Friday content to Cloudflare
+        working-directory: cloudflare/worker
+        env:
+          STORYK_ADMIN_TOKEN: ${{ secrets.STORYK_ADMIN_TOKEN }}
+          API_BASE: ${{ steps.cloudflare.outputs.api_base }}
+        run: |
+          node scripts/publish-content.mjs ../../storyk_native/app/src/main/assets/storyk_data.json "$API_BASE" "$STORYK_ADMIN_TOKEN"
+          curl -fsS "$API_BASE/api/v1/bootstrap" | jq -e '([.categories[].id] | index("ramadan") != null) and ([.categories[].id] | index("friday") != null) and ([.statuses[].cat] | index("ramadan") != null) and ([.statuses[].cat] | index("friday") != null)'
 
       - name: Configure Firebase Android SDK
         env:
