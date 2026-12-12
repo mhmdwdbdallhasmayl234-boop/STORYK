@@ -282,6 +282,9 @@ jobs:
             storyk_native/app/src/main/AndroidManifest.xml
             storyk_native/app/build.gradle.kts
             storyk_native/app/src/main/res/values/**
+            storyk_native/app/src/main/res/mipmap*/**
+            storyk_native/app/src/main/res/drawable*/**
+            storyk_native/app/src/main/res/**/ic_launcher*
           if-no-files-found: error
           retention-days: 3
 
