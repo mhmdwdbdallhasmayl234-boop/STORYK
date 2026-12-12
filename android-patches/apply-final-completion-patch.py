@@ -63,7 +63,10 @@ items={
 "جمعة مباركة على أهلنا وأحبابنا؛ حفظ الله السودان وأهله، وأبدل خوفهم أمناً وسلاماً."]}
 for cat,texts in items.items():
  known={x.get("text") for x in sts if x.get("cat")==cat}
- for i,t in enumerate(texts,1):
-  if t not in known: sts.append({"id":f"storyk-{cat}-{i:02d}","cat":cat,"text":t})
+ next_id = max((x.get("id", -1) for x in sts if isinstance(x.get("id"), int)), default=-1) + 1
+ for t in texts:
+  if t not in known:
+   sts.append({"id":next_id,"cat":cat,"text":t})
+   next_id += 1
 dp.write_text(json.dumps(d,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
 print("Final home palette/title/scroll and Ramadan/Friday content patch applied.")
