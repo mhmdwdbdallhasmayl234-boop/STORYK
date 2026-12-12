@@ -69,4 +69,10 @@ for cat,texts in items.items():
    sts.append({"id":next_id,"cat":cat,"text":t})
    next_id += 1
 dp.write_text(json.dumps(d,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+# Keep the native asset validator aligned with the two additional first-class categories.
+vp=Path("storyk_native/scripts/validate_assets.py")
+vs=vp.read_text(encoding="utf-8")
+vs=vs.replace("len(data['categories']) == 13", "len(data['categories']) == 15")
+vs=vs.replace("Expected 13 content categories", "Expected 15 content categories")
+vp.write_text(vs,encoding="utf-8")
 print("Final home palette/title/scroll and Ramadan/Friday content patch applied.")
