@@ -17,6 +17,7 @@ on:
       - 'android-patches/apply-home-redesign-patch.py'
       - 'android-patches/apply-quality-fixes-patch.py'
       - 'android-patches/apply-final-completion-patch.py'
+      - 'android-patches/remove-launcher-star.py'
       - '.github/workflows/build-storyk-android.yml'
 
 concurrency:
@@ -48,6 +49,11 @@ jobs:
           python3 android-patches/apply-safe-status-id-patch.py
           python3 -m py_compile android-patches/apply-cloudflare-patch.py
           node --check cloudflare/worker/scripts/publish-content.mjs
+
+      - name: Remove AI sparkle from launcher icon
+        run: |
+          python3 -m pip install --quiet opencv-python-headless pillow
+          python3 android-patches/remove-launcher-star.py
 
       - name: Validate one-time Cloudflare secrets
         env:
