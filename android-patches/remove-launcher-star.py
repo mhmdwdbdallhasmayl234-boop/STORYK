@@ -25,7 +25,7 @@ clean = cv2.inpaint(image, mask, 9, cv2.INPAINT_TELEA)
 # Restore the thin circular ring through the former sparkle area.
 result = Image.fromarray(cv2.cvtColor(clean, cv2.COLOR_BGR2RGB))
 draw = ImageDraw.Draw(result)
-draw.arc((108, 74, 404, 370), start=-48, end=-32, fill=(42, 108, 84), width=11)
+draw.arc((108, 74, 404, 370), start=300, end=330, fill=(48, 116, 88), width=11)
 result.save(icon, format="PNG", optimize=True)
 
 # Fail the build if a bright sparkle-shaped center remains in the former area.
