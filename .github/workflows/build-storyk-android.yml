@@ -162,6 +162,9 @@ jobs:
       - name: Apply final design persistence and search fixes
         run: python3 android-patches/apply-quality-fixes-patch.py
 
+      - name: Apply final requested home and content fixes
+        run: python3 android-patches/apply-final-completion-patch.py
+
       - name: Configure Firebase Android SDK
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
