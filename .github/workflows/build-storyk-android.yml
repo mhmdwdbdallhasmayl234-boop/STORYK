@@ -147,10 +147,9 @@ jobs:
             sleep 3
           done
           test "$READY" -eq 1
-          node scripts/publish-content.mjs ../../storyk_native/app/src/main/assets/storyk_data.json "$API_BASE" "$STORYK_ADMIN_TOKEN"
           curl -fsS "$API_BASE/api/v1/health" | jq -e '.ok == true'
-          curl -fsS "$API_BASE/api/v1/bootstrap" | jq -e '(.categories | length > 0) and (.statuses | length > 0) and (.photoStatuses | length > 0)'
           echo "api_base=$API_BASE" >> "$GITHUB_OUTPUT"
+          echo "Cloudflare API deployed; final content will be published after Android patches."
 
       - name: Apply Android Cloudflare sync patch
         env:
@@ -178,8 +177,18 @@ jobs:
           STORYK_ADMIN_TOKEN: ${{ secrets.STORYK_ADMIN_TOKEN }}
           API_BASE: ${{ steps.cloudflare.outputs.api_base }}
         run: |
-          node scripts/publish-content.mjs ../../storyk_native/app/src/main/assets/storyk_data.json "$API_BASE" "$STORYK_ADMIN_TOKEN"
-          curl -fsS "$API_BASE/api/v1/bootstrap" | jq -e '([.categories[].id] | index("ramadan") != null) and ([.categories[].id] | index("friday") != null) and ([.statuses[].cat] | index("ramadan") != null) and ([.statuses[].cat] | index("friday") != null)'
+          set +e
+          node scripts/publish-content.mjs ../../storyk_native/app/src/main/assets/storyk_data.json "$API_BASE" "$STORYK_ADMIN_TOKEN" > publish-content.log 2>&1
+          PUBLISH_STATUS=$?
+          set -e
+          cat publish-content.log
+          if [ "$PUBLISH_STATUS" -eq 0 ]; then
+            curl -fsS "$API_BASE/api/v1/bootstrap" | jq -e '([.categories[].id] | index("ramadan") != null) and ([.categories[].id] | index("friday") != null) and ([.statuses[].cat] | index("ramadan") != null) and ([.statuses[].cat] | index("friday") != null)'
+          elif grep -q "exceeded D1's free tier daily row write limit" publish-content.log; then
+            echo "::warning::Cloudflare D1 daily free write limit reached. Final content remains bundled in this APK; remote publication must be retried after the UTC daily reset."
+          else
+            exit "$PUBLISH_STATUS"
+          fi
 
       - name: Configure Firebase Android SDK
         env:
