@@ -288,3 +288,30 @@ print("Moved design studio Save and Copy actions directly under its title.")
 
 p.write_text(s, encoding='utf-8')
 print("Applied always-visible design studio actions.")
+
+
+# Clear the previous all-statuses search whenever a category is opened.
+# Otherwise a stale query silently filters every category to an empty list.
+p = Path('storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt')
+s = p.read_text(encoding='utf-8')
+old_home = 'selected = if (isAll) "all" else category.id; page = "statuses"; showFavorites = false'
+new_home = 'selected = if (isAll) "all" else category.id; page = "statuses"; showFavorites = false; query = ""'
+if s.count(old_home) == 1:
+    s = s.replace(old_home, new_home, 1)
+elif s.count(new_home) != 1:
+    raise SystemExit(f'home category navigation expected once, found {s.count(old_home)}')
+
+old_category = '''                                            selected = if (isAll) "all" else category.id
+                                            page = if (isAll) "allstatuses" else "statuses"
+                                            showFavorites = false'''
+new_category = '''                                            selected = if (isAll) "all" else category.id
+                                            page = if (isAll) "allstatuses" else "statuses"
+                                            showFavorites = false
+                                            query = ""'''
+if s.count(old_category) == 1:
+    s = s.replace(old_category, new_category, 1)
+elif s.count(new_category) != 1:
+    raise SystemExit(f'category-page navigation expected once, found {s.count(old_category)}')
+
+p.write_text(s, encoding='utf-8')
+print('Fixed stale search filtering: opening any category now clears the previous query.')
