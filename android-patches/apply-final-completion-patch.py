@@ -19,6 +19,77 @@ once('                    items(visible, key = { it.id }) { status ->','''      
                         Text("الحالات", modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 10.dp, bottom = 2.dp), color = Color(0xFFE4C477), fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, textAlign = TextAlign.Right)
                     }
                     items(visible, key = { it.id }) { status ->''',"home feed title")
+
+# Route the home-screen "all statuses" card to its dedicated, working page.
+once('''Modifier.weight(1f).heightIn(min = 112.dp).clickable { selected = if (isAll) "all" else category.id; page = "statuses"; showFavorites = false }''',
+      '''Modifier.weight(1f).heightIn(min = 112.dp).clickable { selected = if (isAll) "all" else category.id; page = if (isAll) "allstatuses" else "statuses"; showFavorites = false }''',
+      "home all statuses navigation")
+# Match category aliases consistently so a category cannot appear empty when its
+# stored status ID uses the canonical equivalent (e.g. faith/religion).
+once('''(selected == "all" || it.cat == selected) &&''',
+      '''(selected == "all" || normalizedCategory(it.cat) == normalizedCategory(selected)) &&''',
+      "category status matching")
+s=s.replace('''else statuses.count { it.cat == category.id }''',
+            '''else statuses.count { normalizedCategory(it.cat) == normalizedCategory(category.id) }''')
+# Put the requested featured-status heading directly below the category grid.
+once('''                    items(visible, key = { it.id }) { status ->''',
+      '''                    item {
+                        Text("الحالات المميزة", modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 4.dp), color = Color(0xFFE4C477), fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, textAlign = TextAlign.Right)
+                    }
+                    items(visible, key = { it.id }) { status ->''',
+      "featured statuses heading")
+# Reject incomplete/mismatched Cloudflare snapshots and fall back to cache/bundled
+# content instead of displaying empty category pages.
+validator='''private fun isValidStorykSnapshot(root: JSONObject): Boolean {
+    val categories = root.optJSONArray("categories") ?: return false
+    val statuses = root.optJSONArray("statuses") ?: return false
+    if (categories.length() == 0 || statuses.length() == 0) return false
+    val ids = (0 until categories.length()).mapNotNull { i ->
+        categories.optJSONObject(i)?.optString("id")?.takeIf { it.isNotBlank() }
+    }
+    if (ids.isEmpty()) return false
+    val counts = mutableMapOf<String, Int>()
+    for (i in 0 until statuses.length()) {
+        val cat = statuses.optJSONObject(i)?.optString("cat")?.takeIf { it.isNotBlank() } ?: continue
+        val key = normalizedCategory(cat)
+        counts[key] = (counts[key] ?: 0) + 1
+    }
+    return ids.all { counts.getOrDefault(normalizedCategory(it), 0) > 0 }
+}
+
+'''
+if "private fun isValidStorykSnapshot(root: JSONObject)" not in s:
+    insert_anchor='''class MainActivity : ComponentActivity() {'''
+    if insert_anchor not in s: raise SystemExit("Could not find MainActivity insertion anchor")
+    s=s.replace(insert_anchor, validator+insert_anchor, 1)
+once('''require(root.has("categories") && root.has("statuses") && root.has("photoStatuses")) {
+                        "Cloud content is missing required arrays"
+                    }''',
+     '''require(isValidStorykSnapshot(root) && root.has("photoStatuses")) {
+                        "Cloud content is incomplete or has categories without matching statuses"
+                    }''',
+     "remote snapshot validation")
+s=s.replace('''if (cache.isFile) return JSONObject(cache.readText(Charsets.UTF_8))''',
+'''if (cache.isFile) {
+                        val cached = JSONObject(cache.readText(Charsets.UTF_8))
+                        if (isValidStorykSnapshot(cached)) return cached
+                        cache.delete()
+                        prefs.edit().remove("storyk_cloud_etag").apply()
+                    }''')
+s=s.replace('''try { return JSONObject(cache.readText(Charsets.UTF_8)) } catch (_: Exception) {
+            cache.delete()
+            prefs.edit().remove("storyk_cloud_etag").apply()
+        }''',
+'''try {
+            val cached = JSONObject(cache.readText(Charsets.UTF_8))
+            if (isValidStorykSnapshot(cached)) return cached
+            cache.delete()
+            prefs.edit().remove("storyk_cloud_etag").apply()
+        } catch (_: Exception) {
+            cache.delete()
+            prefs.edit().remove("storyk_cloud_etag").apply()
+        }''')
+
 # Tap home tab to scroll the home LazyColumn to the top.
 for imp in ("import androidx.compose.foundation.lazy.rememberLazyListState","import kotlinx.coroutines.launch"):
  if imp not in s: s=s.replace("package com.storyk.app\n","package com.storyk.app\n"+imp+"\n",1)
