@@ -71,6 +71,25 @@ s = s.replace(
     'Scaffold(containerColor = if (page == "statuses" && selected == "all" && !showFavorites) Color(0xFF123B32) else if (darkMode) Color(0xFF101827) else Surface, topBar = {'
 )
 
+# Keep home/category navigation visible even when a query or category has no matches.
+old_empty = '''                if (visible.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text(if (showFavorites && favorites.isEmpty()) "ما أضفت حالات للمفضلة لسه" else "ما لقينا حالات مطابقة لبحثك", color = Color.Gray) }
+                else LazyColumn(state = homeListState, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {'''
+new_empty = '''                LazyColumn(state = homeListState, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {'''
+if old_empty in s:
+    s = s.replace(old_empty, new_empty, 1)
+elif new_empty not in s:
+    raise SystemExit("Home empty-state wrapper not found")
+old_feed = '                    items(visible, key = { it.id }) { status ->'
+new_feed = '''                    if (visible.isEmpty()) item {
+                        Box(Modifier.fillMaxWidth().heightIn(min = 180.dp), contentAlignment = Alignment.Center) {
+                            Text(if (showFavorites && favorites.isEmpty()) "ما أضفت حالات للمفضلة لسه" else "لا توجد حالات في هذا القسم حالياً", color = Color.Gray)
+                        }
+                    } else items(visible, key = { it.id }) { status ->'''
+if old_feed in s:
+    s = s.replace(old_feed, new_feed, 1)
+elif new_feed not in s:
+    raise SystemExit("Status feed anchor not found")
+
 p.write_text(s, encoding="utf-8")
 
 # Assertions are intentional: fail the build if the requested UI is not in
