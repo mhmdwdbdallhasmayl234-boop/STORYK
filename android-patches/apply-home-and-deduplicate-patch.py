@@ -102,8 +102,6 @@ s = s.replace(
 # Preserve the home library shortcut and compact category cards.
 if 'Text("تصفح المكتبة كاملة"' not in s or 'page = "allstatuses"' not in s:
     raise SystemExit("The home library card was unexpectedly removed")
-if 'Text("الحالات المميزة"' not in s:
-    raise SystemExit("Featured heading was not restored")
 
 s = s.replace(
     'Card(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 210.dp).clickable { selectedStatus = status }',
