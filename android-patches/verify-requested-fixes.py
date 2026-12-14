@@ -4,12 +4,11 @@ import json
 source = Path("storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt").read_text(encoding="utf-8")
 asset = json.loads(Path("storyk_native/app/src/main/assets/storyk_data.json").read_text(encoding="utf-8"))
 
-title = source.find('"الحالات المميزة"')
-feed = source.find('items(visible, key = { it.id })')
-assert title >= 0 and feed > title, "Featured title is not below the home category grid"
+assert '"الحالات المميزة"' not in source, "Featured statuses section must be completely removed"
 assert 'Text("تصفح المكتبة كاملة"' in source and 'page = "allstatuses"' in source, "Dedicated home all-statuses card is missing"
 assert 'normalizedCategory(it.cat) == normalizedCategory(category.id)' in source, "Category counts are not normalized"
 assert 'normalizedCategory(it.cat) == normalizedCategory(selected)' in source, "Category feed matching is not normalized"
+assert 'RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().clickable { selectedStatus = status }' in source, "Category cards do not match All statuses style"
 assert 'Color(0xFF123B32)' in source and 'Color(0xFFD9B96E)' in source, "Green/gold home palette missing"
 
 def norm(value):
@@ -23,8 +22,11 @@ assert any(c.get("id") == "ramadan" for c in categories), "Ramadan category miss
 assert any(c.get("id") == "friday" for c in categories), "Friday category missing"
 assert sum(1 for s in statuses if s.get("cat") == "ramadan") >= 300, "Ramadan content below 300"
 assert sum(1 for s in statuses if s.get("cat") == "friday") >= 300, "Friday content below 300"
+for category_id in {str(x.get("cat", "")) for x in statuses}:
+    values = [str(x.get("text", "")).strip() for x in statuses if str(x.get("cat", "")) == category_id]
+    assert len(values) == len(set(values)), f"Exact duplicate statuses remain in {category_id}"
 
-print("PASS: featured section follows the home category grid")
+print("PASS: featured statuses section fully removed")
 print("PASS: dedicated home all-statuses card")
 print("PASS: normalized category matching/counts")
 print("PASS: green/gold home palette")
