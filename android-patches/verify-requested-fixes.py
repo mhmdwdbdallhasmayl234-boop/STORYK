@@ -1,3 +1,4 @@
+# Re-run verification after fixing JSON serialization in the content patch.
 from pathlib import Path
 import json
 
