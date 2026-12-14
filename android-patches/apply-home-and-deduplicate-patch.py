@@ -122,7 +122,7 @@ for item in statuses:
     seen.add(key)
     clean.append(item)
 data["statuses"] = clean
-asset.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+asset.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 friday = [x for x in clean if x.get("cat") == "friday"]
 friday_keys = [canonical(x.get("text", "")) for x in friday]
