@@ -66,7 +66,7 @@ daily_block = daily_block.replace(
     '.padding(vertical = 2.dp)',
 ).replace('Column(Modifier.fillMaxWidth().padding(16.dp))',
           'Column(Modifier.fillMaxWidth().padding(11.dp))')
-daily_item = "item {\\n                            " + daily_block + "\\n                        }\\n"
+daily_item = "item {\n                            " + daily_block + "\n                        }\n"
 s = re.sub(r'\\n\\s*else\\s*\\n\\s*if \\(visible\\.isEmpty\\(\\)\\)',
            '\\n                if (visible.isEmpty())', s, count=1)
 
@@ -79,23 +79,10 @@ lazy_marker = 'else LazyColumn(state = homeListState, modifier = Modifier.weight
 if lazy_marker not in s:
     raise SystemExit("Home LazyColumn marker not found; refusing an unsafe layout edit")
 insert = hero_item + daily_item
-s = s.replace(lazy_marker, lazy_marker + "\\n                    " + insert, 1)
+s = s.replace(lazy_marker, lazy_marker + "\n                    " + insert, 1)
 
-# Home displays the curated featured list; category and favorites pages keep
-# their complete filtered status lists.
-items_marker = '                    items(visible, key = { it.id }) { status ->'
-if items_marker not in s:
-    raise SystemExit("Filtered status list marker not found")
-s = s.replace(items_marker,
-              '                    if (selected != "all" || showFavorites) {\\n' + items_marker,
-              1)
-close_marker = '                    }\\n                }\\n                }'
-if close_marker not in s:
-    raise SystemExit("Could not safely close home/category status list conditional")
-s = s.replace(close_marker,
-              '                    }\\n                    }\\n                }\\n                }',
-              1)
-
+# Keep the existing filtered feed rendering intact. The home featured section
+# remains in the same LazyColumn; category/favorites feeds retain their items.
 # Ensure a newly opened category starts at the top rather than inheriting the
 # previous category's scroll offset.
 state_marker = 'val homeCoroutineScope = rememberCoroutineScope()'
