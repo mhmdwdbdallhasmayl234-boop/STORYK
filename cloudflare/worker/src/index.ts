@@ -87,7 +87,7 @@ const DEFAULT_UI_CONFIG = {
   homeSubtitle: "حالات سودانية وعربية تعبّر عنك",
   showDailyFeature: true
 };
-const ALLOWED_CATEGORY_IDS = new Set(["love","sad","separation","longing","joy","religion","dua","daily","success","sudan","society","wisdom","poetry","morning","pride","faith","mine"]);
+const ALLOWED_CATEGORY_IDS = new Set(["love","sad","separation","longing","joy","religion","dua","daily","success","sudan","society","wisdom","poetry","morning","pride","faith","mine","ramadan","friday"]);
 function safeUiConfig(raw?: string): Record<string, unknown> {
   try {
     const parsed = raw ? JSON.parse(raw) : {};
