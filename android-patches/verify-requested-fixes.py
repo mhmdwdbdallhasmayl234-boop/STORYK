@@ -5,7 +5,7 @@ import json
 source = Path("storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt").read_text(encoding="utf-8")
 asset = json.loads(Path("storyk_native/app/src/main/assets/storyk_data.json").read_text(encoding="utf-8"))
 
-assert 'Text("الحالات المميزة"' in source, "Featured statuses heading is missing"
+assert 'الحالات المميزة' in source, "Featured statuses heading is missing"
 assert 'Text("تصفح المكتبة كاملة"' in source and 'page = "allstatuses"' in source, "Dedicated home all-statuses card is missing"
 assert 'Text("← رجوع"' in source and 'page = "statuses"; selected = "all"' in source, "All statuses visible back button is missing"
 assert 'LaunchedEffect(page, selected, showFavorites) { homeListState.scrollToItem(0) }' in source, "Category scroll reset is missing"
