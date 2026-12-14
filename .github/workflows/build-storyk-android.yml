@@ -17,6 +17,7 @@ on:
       - 'android-patches/apply-home-redesign-patch.py'
       - 'android-patches/apply-quality-fixes-patch.py'
       - 'android-patches/apply-final-completion-patch.py'
+      - 'android-patches/verify-requested-fixes.py'
       - 'android-patches/remove-launcher-star.py'
       - '.github/workflows/build-storyk-android.yml'
 
@@ -170,6 +171,9 @@ jobs:
 
       - name: Apply final requested home and content fixes
         run: python3 android-patches/apply-final-completion-patch.py
+
+      - name: Verify all requested home and category fixes
+        run: python3 android-patches/verify-requested-fixes.py
 
       - name: Republish final Ramadan and Friday content to Cloudflare
         working-directory: cloudflare/worker
