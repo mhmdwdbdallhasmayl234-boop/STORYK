@@ -52,13 +52,17 @@ else:
         raise SystemExit("Featured title exists outside the required position; refusing duplicate insertion")
 
 # The home 'All statuses' card must open the dedicated all-statuses page.
-old_route = 'selected = if (isAll) "all" else category.id; page = "statuses"; showFavorites = false'
-new_route = 'selected = if (isAll) "all" else category.id; page = if (isAll) "allstatuses" else "statuses"; showFavorites = false; query = ""'
-if s.count(old_route) == 1:
-    s = s.replace(old_route, new_route, 1)
-elif s.count(new_route) != 1:
-    raise SystemExit(f"Home category navigation anchor expected once, found {s.count(old_route)}")
-
+if 'page = if (isAll) "allstatuses" else "statuses"' not in s:
+    old_route = 'selected = if (isAll) "all" else category.id; page = "statuses"; showFavorites = false'
+    new_route = 'selected = if (isAll) "all" else category.id; page = if (isAll) "allstatuses" else "statuses"; showFavorites = false; query = ""'
+    if old_route in s:
+        s = s.replace(old_route, new_route, 1)
+    else:
+        import re
+        pattern = r'selected = if \\(isAll\\) "all" else category\\.id;\\s*page = "statuses";\\s*showFavorites = false'
+        s, n = re.subn(pattern, new_route, s, count=1)
+        if n != 1:
+            raise SystemExit("Home all-statuses navigation anchor not found")
 # Normalize category IDs for visible counts as well as category filtering.
 s = s.replace(
     'val count = if (isAll) statuses.count { it.cat != "mine" } else statuses.count { it.cat == category.id }',
