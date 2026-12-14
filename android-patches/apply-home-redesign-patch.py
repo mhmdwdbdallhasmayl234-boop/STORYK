@@ -59,7 +59,7 @@ if 'page = if (isAll) "allstatuses" else "statuses"' not in s:
         s = s.replace(old_route, new_route, 1)
     else:
         import re
-        pattern = r'selected = if \\(isAll\\) "all" else category\\.id;\\s*page = "statuses";\\s*showFavorites = false'
+        pattern = r'selected = if \(isAll\) "all" else category\.id;\s*page = "statuses";\s*showFavorites = false'
         s, n = re.subn(pattern, new_route, s, count=1)
         if n != 1:
             raise SystemExit("Home all-statuses navigation anchor not found")
