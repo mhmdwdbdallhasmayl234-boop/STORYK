@@ -5,6 +5,20 @@ import re
 kotlin = Path("storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt")
 s = kotlin.read_text(encoding="utf-8")
 
+# Keep the version shown in Settings synchronized with the actual Android release.
+version_label = 'Text("الإصدار 1.0.0 · STORYK Android"'
+if version_label not in s:
+    raise SystemExit("Expected STORYK settings version label was not found")
+s = s.replace(version_label, 'Text("الإصدار 1.0.6 · STORYK Android"', 1)
+
+gradle = Path("storyk_native/app/build.gradle.kts")
+g = gradle.read_text(encoding="utf-8")
+if 'versionCode = 6' not in g or 'versionName = "1.0.5"' not in g:
+    raise SystemExit("Unexpected Android version values; refusing to overwrite")
+g = g.replace('versionCode = 6', 'versionCode = 7', 1)
+g = g.replace('versionName = "1.0.5"', 'versionName = "1.0.6"', 1)
+gradle.write_text(g, encoding="utf-8")
+
 def take_block(source, marker, label):
     start = source.find(marker)
     if start < 0:
