@@ -33,9 +33,17 @@ async function bootstrap(request: Request, env: Env): Promise<Response> {
   const cacheKey = new Request(new URL("/api/v1/bootstrap", request.url).toString());
   const cached = await caches.default.match(cacheKey);
   if (cached) {
-    const cachedEtag = cached.headers.get("etag") || "";
-    if (request.headers.get("if-none-match") === cachedEtag) return new Response(null, { status: 304, headers: { etag: cachedEtag, "cache-control": "public, max-age=60" } });
-    return cached;
+    try {
+      const cachedCopy = await cached.clone().json() as any;
+      const valid = Array.isArray(cachedCopy.categories) && cachedCopy.categories.length > 0 &&
+        Array.isArray(cachedCopy.statuses) && cachedCopy.statuses.length > 0;
+      if (valid) {
+        const cachedEtag = cached.headers.get("etag") || "";
+        if (request.headers.get("if-none-match") === cachedEtag) return new Response(null, { status: 304, headers: { etag: cachedEtag, "cache-control": "public, max-age=60" } });
+        return cached;
+      }
+    } catch {}
+    await caches.default.delete(cacheKey);
   }
   const meta = await currentVersion(env.DB);
   const uiRow = await env.DB.prepare("SELECT value FROM app_meta WHERE key='ui_config'").first<{value:string}>();
@@ -46,6 +54,11 @@ async function bootstrap(request: Request, env: Env): Promise<Response> {
     .bind(meta.version).all<{kind:string;payload_json:string}>();
   const grouped: Record<string, string[]> = { categories: [], statuses: [], photoStatuses: [] };
   for (const row of result.results) { const target = grouped[row.kind]; if (target) target.push(row.payload_json); }
+  // Never publish an empty remote snapshot: native clients will fall back to bundled content on 503.
+  if (grouped.categories.length === 0 || grouped.statuses.length === 0) {
+    return json({ error: "remote_content_unavailable", version: meta.version,
+      categories: grouped.categories.length, statuses: grouped.statuses.length }, 503, { "cache-control": "no-store" });
+  }
   const body = '{"app":"STORYK","brand":"استوريك","version":' + JSON.stringify(meta.version) +
     ',"updatedAt":' + JSON.stringify(meta.updatedAt) + ',"language":"ar"' +
     ',"categories":[' + grouped.categories.join(",") + ']' +
