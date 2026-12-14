@@ -96,8 +96,8 @@ title_pos = check.find('"الحالات المميزة"')
 feed_pos = check.find(anchor)
 if title_pos < 0 or feed_pos < 0 or title_pos > feed_pos:
     raise SystemExit("Validation failed: featured title is not below the home categories")
-if new_route not in check:
-    raise SystemExit("Validation failed: home All statuses route is missing")
+if 'Text("تصفح المكتبة كاملة"' not in check or 'page = "allstatuses"' not in check:
+    raise SystemExit("Validation failed: dedicated home All statuses card is missing")
 if 'normalizedCategory(it.cat) == normalizedCategory(category.id)' not in check:
     raise SystemExit("Validation failed: normalized home category counts are missing")
 print("PASS: featured title below categories; home All statuses opens dedicated page; category counts normalized.")
