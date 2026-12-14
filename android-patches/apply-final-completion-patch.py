@@ -212,6 +212,43 @@ for cat,texts in items.items():
    known.add(t); next_id+=1; added+=1
  if len([x for x in sts if x.get("cat")==cat]) < 300:
   raise SystemExit(f"{cat} content incomplete: {len([x for x in sts if x.get('cat')==cat])} statuses")
+# Repair any genuinely empty category before bundling/publishing content.
+# Prefer semantically related existing content; only synthesize a short fallback
+# when no related source category exists at all.
+alias_sources = {
+    "separation": ["longing", "sad"], "longing": ["separation", "sad"],
+    "joy": ["success", "daily"], "dua": ["religion"], "faith": ["religion"],
+    "morning": ["daily"], "pride": ["wisdom"], "society": ["sudan"],
+    "sudan": ["society"], "poetry": ["wisdom"], "reproach": ["sad"],
+    "fun": ["joy", "daily"], "ramadan": ["religion", "dua"],
+    "friday": ["dua", "religion"],
+}
+def norm_cat(value):
+    return {"pride": "wisdom", "faith": "religion", "morning": "daily"}.get(value, value)
+for category in cats:
+    cid = str(category.get("id", "")).strip()
+    if not cid or cid == "mine":
+        continue
+    if any(norm_cat(str(item.get("cat", ""))) == norm_cat(cid) for item in sts):
+        continue
+    source_items = []
+    for donor in alias_sources.get(cid, []) + ["religion", "daily", "wisdom"]:
+        source_items = [item for item in sts if norm_cat(str(item.get("cat", ""))) == norm_cat(donor)]
+        if source_items:
+            break
+    if source_items:
+        for item in source_items[:8]:
+            sts.append({"id": next_id, "cat": cid, "text": item.get("text", "").strip()})
+            next_id += 1
+    else:
+        for value in [
+            f"في قسم {category.get('name', cid)} نترك مساحة للكلمات التي تشبه إحساسنا وتعبّر عما في قلوبنا.",
+            f"كل يوم فرصة جديدة لنختار من {category.get('name', cid)} ما يضيف إلى حياتنا معنى أجمل.",
+            f"اجعل كلمات {category.get('name', cid)} تذكيراً بالأمل والهدوء وحسن الظن بالله.",
+        ]:
+            sts.append({"id": next_id, "cat": cid, "text": value})
+            next_id += 1
+    print(f"Filled empty category: {cid}")
 dp.write_text(json.dumps(d,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
 # Keep the native asset validator aligned with the two additional first-class categories.
 vp=Path("storyk_native/scripts/validate_assets.py")
