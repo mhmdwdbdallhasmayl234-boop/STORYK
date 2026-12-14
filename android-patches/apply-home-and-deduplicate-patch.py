@@ -67,8 +67,8 @@ daily_block = daily_block.replace(
 ).replace('Column(Modifier.fillMaxWidth().padding(16.dp))',
           'Column(Modifier.fillMaxWidth().padding(11.dp))')
 daily_item = "item {\n                            " + daily_block + "\n                        }\n"
-s = re.sub(r'\\n\\s*else\\s*\\n\\s*if \\(visible\\.isEmpty\\(\\)\\)',
-           '\\n                if (visible.isEmpty())', s, count=1)
+s = re.sub(r'\n\s*else\s*\n\s*if \(visible\.isEmpty\(\)\)',
+           '\n                if (visible.isEmpty())', s, count=1)
 
 # Keep only one featured heading, below the full-width library shortcut.
 s = s.replace(
