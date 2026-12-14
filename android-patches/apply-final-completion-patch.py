@@ -1,5 +1,6 @@
 from pathlib import Path
 import json
+import re
 p=Path("storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt")
 s=p.read_text(encoding="utf-8")
 def once(a,b,label):
@@ -8,8 +9,22 @@ def once(a,b,label):
  if n!=1: raise SystemExit(f"{label}: expected 1 match, got {n}")
  s=s.replace(a,b,1)
 # Green/gold home palette; leave every existing card's own styling untouched.
-s=s.replace("private val Mint = Color(0xFF6C2BD9)","private val Mint = Color(0xFFD9B96E)")
-s=s.replace("private val Ink = Color(0xFF101827)","private val Ink = Color(0xFF123B32)")
+# Force the requested green/gold palette regardless of the source archive's prior colors.
+s, mint_count = re.subn(r"private val Mint = Color\\(0x[0-9A-Fa-f]{8}\\)", "private val Mint = Color(0xFFD9B96E)", s, count=1)
+s, ink_count = re.subn(r"private val Ink = Color\\(0x[0-9A-Fa-f]{8}\\)", "private val Ink = Color(0xFF123B32)", s, count=1)
+if mint_count != 1 or ink_count != 1:
+    raise SystemExit(f"Could not enforce home palette: Mint={mint_count}, Ink={ink_count}")
+s, scaffold_count = re.subn(
+    r'Scaffold\\(containerColor = .*?, topBar = \\{',
+    'Scaffold(containerColor = if (page == "statuses" && selected == "all" && !showFavorites) Color(0xFF123B32) else if (darkMode) Color(0xFF101827) else Surface, topBar = {',
+    s, count=1
+)
+if scaffold_count != 1:
+    raise SystemExit("Could not enforce green home Scaffold background")
+s=s.replace('colors = TopAppBarDefaults.topAppBarColors(containerColor = Ink)',
+            'colors = TopAppBarDefaults.topAppBarColors(containerColor = if (page == "statuses" && selected == "all" && !showFavorites) Color(0xFF123B32) else Ink)',1)
+s=s.replace('NavigationBar(containerColor = if (darkMode) Color(0xFF1B2736) else Color.White)',
+            'NavigationBar(containerColor = if (page == "statuses" && selected == "all" && !showFavorites) Color(0xFF123B32) else if (darkMode) Color(0xFF1B2736) else Color.White)',1)
 s=s.replace('Scaffold(containerColor = if (darkMode) Color(0xFF101827) else Surface, topBar = {','Scaffold(containerColor = if (page == "statuses" && selected == "all" && !showFavorites) Color(0xFF123B32) else if (darkMode) Color(0xFF101827) else Surface, topBar = {')
 s=s.replace('colors = TopAppBarDefaults.topAppBarColors(containerColor = Ink)','colors = TopAppBarDefaults.topAppBarColors(containerColor = if (page == "statuses" && selected == "all" && !showFavorites) Color(0xFF123B32) else Ink)')
 s=s.replace('NavigationBar(containerColor = if (darkMode) Color(0xFF1B2736) else Color.White)','NavigationBar(containerColor = if (page == "statuses" && selected == "all" && !showFavorites) Color(0xFF123B32) else if (darkMode) Color(0xFF1B2736) else Color.White)')
