@@ -33,9 +33,6 @@ home_all_card = '''                    if (!showFavorites && selected == "all") 
                         }
                     }
 '''
-if 'Text("تصفح المكتبة كاملة"' not in s:
-    s = s.replace(anchor, home_all_card + featured + anchor, 1)
-
 featured = '''                    if (!showFavorites && selected == "all") {
                         item {
                             Column(
@@ -67,13 +64,19 @@ featured = '''                    if (!showFavorites && selected == "all") {
                         }
                     }
 '''
+insertion = ""
+if 'Text("تصفح المكتبة كاملة"' not in s:
+    insertion += home_all_card
 if '"الحالات المميزة"' not in s:
-    s = s.replace(anchor, featured + anchor, 1)
+    insertion += featured
+if insertion:
+    s = s.replace(anchor, insertion + anchor, 1)
 else:
     title_pos = s.find('"الحالات المميزة"')
+    card_pos = s.find('Text("تصفح المكتبة كاملة"')
     feed_pos = s.find(anchor)
-    if title_pos < 0 or feed_pos < 0 or title_pos > feed_pos:
-        raise SystemExit("Featured title exists outside the home feed position")
+    if title_pos < 0 or card_pos < 0 or feed_pos < 0 or title_pos > feed_pos or card_pos > title_pos:
+        raise SystemExit("Home all-statuses and featured sections are not in the required order")
 
 # Normalize category IDs for visible counts as well as category filtering.
 s = s.replace(
