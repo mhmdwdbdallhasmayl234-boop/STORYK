@@ -18,6 +18,7 @@ on:
       - 'android-patches/apply-quality-fixes-patch.py'
       - 'android-patches/apply-final-completion-patch.py'
       - 'android-patches/verify-requested-fixes.py'
+      - 'android-patches/apply-home-and-deduplicate-patch.py'
       - 'android-patches/remove-launcher-star.py'
       - '.github/workflows/build-storyk-android.yml'
 
@@ -171,6 +172,9 @@ jobs:
 
       - name: Apply final requested home and content fixes
         run: python3 android-patches/apply-final-completion-patch.py
+
+      - name: Apply final home layout and deduplicate all status content
+        run: python3 android-patches/apply-home-and-deduplicate-patch.py
 
       - name: Verify all requested home and category fixes
         run: python3 android-patches/verify-requested-fixes.py
