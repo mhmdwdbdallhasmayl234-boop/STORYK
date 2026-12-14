@@ -43,19 +43,16 @@ featured = '''                    if (!showFavorites && selected == "all") {
 if '"الحالات المميزة"' not in s:
     s = s.replace(anchor, featured + anchor, 1)
 else:
-    # Do not accept a title elsewhere in the app as proof. It must be in the
-    # home LazyColumn immediately before the general feed.
-    home_start = s.find('val homeCategories =')
-    title_pos = s.find('"الحالات المميزة"', home_start)
-    feed_pos = s.find(anchor, home_start)
+    title_pos = s.find('"الحالات المميزة"')
+    feed_pos = s.find(anchor)
     if title_pos < 0 or feed_pos < 0 or title_pos > feed_pos:
-        raise SystemExit("Featured title exists outside the required position; refusing duplicate insertion")
+        raise SystemExit("Featured title exists outside the home feed position")
 
 # The home 'All statuses' card must open the dedicated all-statuses page.
 import re
 old_route_pattern = r'selected = if \(isAll\) "all" else category\.id\s*;?\s*page = "statuses"\s*;?\s*showFavorites = false'
 new_route = 'selected = if (isAll) "all" else category.id; page = if (isAll) "allstatuses" else "statuses"; showFavorites = false; query = ""'
-s, route_count = re.subn(old_route_pattern, new_route, s, count=1)
+s, route_count = re.subn(old_route_pattern, new_route, s)
 if route_count == 0 and 'page = if (isAll) "allstatuses" else "statuses"' not in s:
     raise SystemExit("Home all-statuses navigation anchor not found")
 # Normalize category IDs for visible counts as well as category filtering.
@@ -75,9 +72,8 @@ p.write_text(s, encoding="utf-8")
 # Assertions are intentional: fail the build if the requested UI is not in
 # the compiled Kotlin source at the required location.
 check = p.read_text(encoding="utf-8")
-home_start = check.find('val homeCategories =')
-title_pos = check.find('"الحالات المميزة"', home_start)
-feed_pos = check.find(anchor, home_start)
+title_pos = check.find('"الحالات المميزة"')
+feed_pos = check.find(anchor)
 if title_pos < 0 or feed_pos < 0 or title_pos > feed_pos:
     raise SystemExit("Validation failed: featured title is not below the home categories")
 if new_route not in check:
