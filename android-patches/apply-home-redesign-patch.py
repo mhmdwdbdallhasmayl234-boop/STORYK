@@ -52,22 +52,12 @@ else:
         raise SystemExit("Featured title exists outside the required position; refusing duplicate insertion")
 
 # The home 'All statuses' card must open the dedicated all-statuses page.
-home_start = s.find('val homeCategories =')
-home_end = s.find('items(visible, key = { it.id })', home_start)
-if home_start < 0 or home_end < 0:
-    raise SystemExit("Home category grid/feed boundaries not found")
-home_block = s[home_start:home_end]
-old_route = 'selected = if (isAll) "all" else category.id; page = "statuses"; showFavorites = false'
+import re
+old_route_pattern = r'selected = if \(isAll\) "all" else category\.id\s*;?\s*page = "statuses"\s*;?\s*showFavorites = false'
 new_route = 'selected = if (isAll) "all" else category.id; page = if (isAll) "allstatuses" else "statuses"; showFavorites = false; query = ""'
-if old_route in home_block:
-    home_block = home_block.replace(old_route, new_route, 1)
-elif 'page = if (isAll) "allstatuses" else "statuses"' not in home_block:
-    import re
-    pattern = r'selected = if \(isAll\) "all" else category\.id;\s*page = "statuses";\s*showFavorites = false'
-    home_block, n = re.subn(pattern, new_route, home_block, count=1)
-    if n != 1:
-        raise SystemExit("Home all-statuses navigation anchor not found")
-s = s[:home_start] + home_block + s[home_end:]
+s, route_count = re.subn(old_route_pattern, new_route, s, count=1)
+if route_count == 0 and 'page = if (isAll) "allstatuses" else "statuses"' not in s:
+    raise SystemExit("Home all-statuses navigation anchor not found")
 # Normalize category IDs for visible counts as well as category filtering.
 s = s.replace(
     'val count = if (isAll) statuses.count { it.cat != "mine" } else statuses.count { it.cat == category.id }',
