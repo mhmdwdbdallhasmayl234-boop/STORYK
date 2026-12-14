@@ -57,6 +57,7 @@ s = remove_kotlin_block(
 # remains available through the dedicated categories screen.
 rail_marker = 'if (!showFavorites) {\n                    val categoryCounts'
 s = remove_kotlin_block(s, rail_marker, "home category carousel")
+s = s.replace('else Text("حالاتك المفضلة", modifier = Modifier.padding(16.dp), fontWeight = FontWeight.Bold, color = if (darkMode) Color.White else Ink)', 'Text("حالاتك المفضلة", modifier = Modifier.padding(16.dp), fontWeight = FontWeight.Bold, color = if (darkMode) Color.White else Ink)')
 # Keep the dedicated library card as the single home entry to the full library.
 if 'Text("تصفح المكتبة كاملة"' not in s or 'page = "allstatuses"' not in s:
     raise SystemExit("The home library card was unexpectedly removed")
