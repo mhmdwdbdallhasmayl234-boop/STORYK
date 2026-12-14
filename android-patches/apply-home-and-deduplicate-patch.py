@@ -54,8 +54,23 @@ rail_marker = 'if (!showFavorites) {\n                    val categoryCounts'
 if rail_marker in s:
     s, _ = take_block(s, rail_marker, "home category carousel")
 
-# The old standalone heading consumed viewport height and was not part of the
-# scrolling list. Move the requested heading into the feed.
+# Move the daily-status card into the same scrolling LazyColumn as the
+# welcome banner, library shortcut and featured feed. This prevents the
+# conditional else from hiding the entire home feed when a daily status exists.
+daily_marker = 'if (!showFavorites && selected == "all" && dailyStatus != null) {'
+s, daily_block = take_block(s, daily_marker, "daily status card")
+if not daily_block:
+    raise SystemExit("Daily status card not found; refusing to build an incomplete home screen")
+daily_block = daily_block.replace(
+    '.padding(horizontal = 14.dp, vertical = 6.dp)',
+    '.padding(vertical = 2.dp)',
+).replace('Column(Modifier.fillMaxWidth().padding(16.dp))',
+          'Column(Modifier.fillMaxWidth().padding(11.dp))')
+daily_item = "item {\\n                            " + daily_block + "\\n                        }\\n"
+s = re.sub(r'\\n\\s*else\\s*\\n\\s*if \\(visible\\.isEmpty\\(\\)\\)',
+           '\\n                if (visible.isEmpty())', s, count=1)
+
+# Keep only one featured heading, below the full-width library shortcut.
 s = s.replace(
     'Text("حالاتك المفضلة", modifier = Modifier.padding(16.dp), fontWeight = FontWeight.Bold, color = if (darkMode) Color.White else Ink)',
     '',
@@ -63,9 +78,23 @@ s = s.replace(
 lazy_marker = 'else LazyColumn(state = homeListState, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {'
 if lazy_marker not in s:
     raise SystemExit("Home LazyColumn marker not found; refusing an unsafe layout edit")
-insert = hero_item
-insert += 'if (!showFavorites && selected == "all") { item { Text("الحالات المميزة", modifier = Modifier.padding(top = 10.dp, bottom = 4.dp), fontWeight = FontWeight.Bold, fontSize = 19.sp, color = if (darkMode) Color.White else Ink) } }\n'
-s = s.replace(lazy_marker, lazy_marker + "\n                    " + insert, 1)
+insert = hero_item + daily_item
+s = s.replace(lazy_marker, lazy_marker + "\\n                    " + insert, 1)
+
+# Home displays the curated featured list; category and favorites pages keep
+# their complete filtered status lists.
+items_marker = '                    items(visible, key = { it.id }) { status ->'
+if items_marker not in s:
+    raise SystemExit("Filtered status list marker not found")
+s = s.replace(items_marker,
+              '                    if (selected != "all" || showFavorites) {\\n' + items_marker,
+              1)
+close_marker = '                    }\\n                }\\n                }'
+if close_marker not in s:
+    raise SystemExit("Could not safely close home/category status list conditional")
+s = s.replace(close_marker,
+              '                    }\\n                    }\\n                }\\n                }',
+              1)
 
 # Ensure a newly opened category starts at the top rather than inheriting the
 # previous category's scroll offset.
