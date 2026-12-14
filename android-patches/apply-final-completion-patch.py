@@ -10,12 +10,12 @@ def once(a,b,label):
  s=s.replace(a,b,1)
 # Green/gold home palette; leave every existing card's own styling untouched.
 # Force the requested green/gold palette regardless of the source archive's prior colors.
-s, mint_count = re.subn(r"private val Mint = Color\\(0x[0-9A-Fa-f]{8}\\)", "private val Mint = Color(0xFFD9B96E)", s, count=1)
-s, ink_count = re.subn(r"private val Ink = Color\\(0x[0-9A-Fa-f]{8}\\)", "private val Ink = Color(0xFF123B32)", s, count=1)
+s, mint_count = re.subn(r"private val Mint = Color\(0x[0-9A-Fa-f]{8}\)", "private val Mint = Color(0xFFD9B96E)", s, count=1)
+s, ink_count = re.subn(r"private val Ink = Color\(0x[0-9A-Fa-f]{8}\)", "private val Ink = Color(0xFF123B32)", s, count=1)
 if mint_count != 1 or ink_count != 1:
     raise SystemExit(f"Could not enforce home palette: Mint={mint_count}, Ink={ink_count}")
 s, scaffold_count = re.subn(
-    r'Scaffold\\(containerColor = .*?, topBar = \\{',
+    r'Scaffold\(containerColor = .*?, topBar = \{',
     'Scaffold(containerColor = if (page == "statuses" && selected == "all" && !showFavorites) Color(0xFF123B32) else if (darkMode) Color(0xFF101827) else Surface, topBar = {',
     s, count=1
 )
