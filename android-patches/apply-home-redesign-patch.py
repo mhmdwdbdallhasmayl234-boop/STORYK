@@ -8,6 +8,33 @@ s = p.read_text(encoding="utf-8")
 anchor = '                    items(visible, key = { it.id }) { status ->'
 if s.count(anchor) != 1:
     raise SystemExit(f"Home feed anchor expected once, found {s.count(anchor)}")
+home_all_card = '''                    if (!showFavorites && selected == "all") {
+                        item {
+                            Card(
+                                Modifier.fillMaxWidth().heightIn(min = 74.dp).clickable {
+                                    page = "allstatuses"
+                                    selected = "all"
+                                    showFavorites = false
+                                    query = ""
+                                },
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = if (darkMode) Color(0xFF1B2736) else Color(0xFFE8F0E9)),
+                                elevation = CardDefaults.cardElevation(2.dp)
+                            ) {
+                                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Text("✨", fontSize = 25.sp)
+                                    Column(Modifier.weight(1f)) {
+                                        Text("كل الحالات", color = if (darkMode) Color.White else Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                        Text("تصفح المكتبة كاملة", color = Mint, fontSize = 12.sp)
+                                    }
+                                    Text("←", color = Mint, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+'''
+if 'Text("تصفح المكتبة كاملة"' not in s:
+    s = s.replace(anchor, home_all_card + featured + anchor, 1)
 
 featured = '''                    if (!showFavorites && selected == "all") {
                         item {
@@ -48,13 +75,6 @@ else:
     if title_pos < 0 or feed_pos < 0 or title_pos > feed_pos:
         raise SystemExit("Featured title exists outside the home feed position")
 
-# The home 'All statuses' card must open the dedicated all-statuses page.
-import re
-old_route_pattern = r'selected = if \(isAll\) "all" else category\.id\s*;?\s*page = "statuses"\s*;?\s*showFavorites = false'
-new_route = 'selected = if (isAll) "all" else category.id; page = if (isAll) "allstatuses" else "statuses"; showFavorites = false; query = ""'
-s, route_count = re.subn(old_route_pattern, new_route, s)
-if route_count == 0 and 'page = if (isAll) "allstatuses" else "statuses"' not in s:
-    raise SystemExit("Home all-statuses navigation anchor not found")
 # Normalize category IDs for visible counts as well as category filtering.
 s = s.replace(
     'val count = if (isAll) statuses.count { it.cat != "mine" } else statuses.count { it.cat == category.id }',
