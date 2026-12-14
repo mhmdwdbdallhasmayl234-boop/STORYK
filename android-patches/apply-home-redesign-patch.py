@@ -3,53 +3,86 @@ from pathlib import Path
 p = Path("storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt")
 s = p.read_text(encoding="utf-8")
 
-start = '''                if (!showFavorites) {
-                    val categoryCounts = remember(statuses) { statuses.groupingBy { it.cat }.eachCount() }
-                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {'''
-end = '''                } else Text("حالاتك المفضلة", modifier = Modifier.padding(16.dp), fontWeight = FontWeight.Bold, color = if (darkMode) Color.White else Ink)'''
-replacement = '''                if (!showFavorites) {
-                    val featuredStatuses = statuses.filter { it.cat != "mine" }.take(8)
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("⭐ الحالات المميزة", color = if (darkMode) Color.White else Ink, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
-                            TextButton(onClick = { page = "allstatuses"; selected = "all"; showFavorites = false }) { Text("عرض كل الحالات ←", color = Mint, fontSize = 12.sp) }
-                        }
-                        featuredStatuses.forEach { status ->
-                            Card(Modifier.fillMaxWidth().heightIn(min = 82.dp).clickable { selectedStatus = status }, shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = if (darkMode) Color(0xFF263447) else Color(0xFFF3EEFF)), elevation = CardDefaults.cardElevation(2.dp)) {
-                                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                                    Text(status.text, color = if (darkMode) Color.White else Ink, fontSize = 14.sp, lineHeight = 22.sp, maxLines = 3, textAlign = TextAlign.Right, modifier = Modifier.fillMaxWidth())
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                        Text("✦ استوريك", color = Mint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                        Text("اقرأ الحالة ←", color = Mint, fontSize = 11.sp)
+# The home page is a single LazyColumn. Put the featured section AFTER the
+# category grid and BEFORE the general status feed, never above the categories.
+anchor = '                    items(visible, key = { it.id }) { status ->'
+if s.count(anchor) != 1:
+    raise SystemExit(f"Home feed anchor expected once, found {s.count(anchor)}")
+
+featured = '''                    if (!showFavorites && selected == "all") {
+                        item {
+                            Column(
+                                Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    "الحالات المميزة",
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                                    color = if (darkMode) Color.White else Ink,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 19.sp,
+                                    textAlign = TextAlign.Right
+                                )
+                                statuses.asSequence().filter { it.cat != "mine" }.take(8).forEach { featured ->
+                                    Card(
+                                        Modifier.fillMaxWidth().heightIn(min = 82.dp).clickable { selectedStatus = featured },
+                                        shape = RoundedCornerShape(18.dp),
+                                        colors = CardDefaults.cardColors(containerColor = if (darkMode) Color(0xFF1B2736) else Color(0xFFF3F6F1)),
+                                        elevation = CardDefaults.cardElevation(2.dp)
+                                    ) {
+                                        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(featured.text, modifier = Modifier.fillMaxWidth(), color = if (darkMode) Color.White else Ink, fontSize = 15.sp, lineHeight = 24.sp, maxLines = 3, textAlign = TextAlign.Right)
+                                            Text("اقرأ الحالة ←", modifier = Modifier.fillMaxWidth(), color = Mint, fontSize = 11.sp, textAlign = TextAlign.Start, fontWeight = FontWeight.Bold)
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                } else Text("حالاتك المفضلة", modifier = Modifier.padding(16.dp), fontWeight = FontWeight.Bold, color = if (darkMode) Color.White else Ink)'''
-if start in s and end in s:
-    start_index = s.index(start)
-    end_index = s.index(end, start_index) + len(end)
-    s = s[:start_index] + replacement + s[end_index:]
-elif 'val homeCategories = categories.filter { it.id != "mine" }.take(6)' not in s:
-    raise SystemExit("Home category strip anchor not found; refusing partial rewrite")
+'''
+if '"الحالات المميزة"' not in s:
+    s = s.replace(anchor, featured + anchor, 1)
+else:
+    # Do not accept a title elsewhere in the app as proof. It must be in the
+    # home LazyColumn immediately before the general feed.
+    home_start = s.find('val homeCategories =')
+    title_pos = s.find('"الحالات المميزة"', home_start)
+    feed_pos = s.find(anchor, home_start)
+    if title_pos < 0 or feed_pos < 0 or title_pos > feed_pos:
+        raise SystemExit("Featured title exists outside the required position; refusing duplicate insertion")
 
-save_anchor = '''                    Button(onClick = { if (studioText.isNotBlank()) saveStoryImage(context, studioText.trim(), studioImageUri, studioBackground, studioTextColor, studioFontScale) else Toast.makeText(context, "اكتب النص أولاً", Toast.LENGTH_SHORT).show() }, modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)) { Text("💾 حفظ التصميم في معرض الهاتف") }'''
-copy_button = save_anchor + '''
-                    OutlinedButton(onClick = {
-                        if (studioText.isBlank()) Toast.makeText(context, "اكتب النص أولاً", Toast.LENGTH_SHORT).show()
-                        else {
-                            val clipboard = android.content.ClipData.newPlainText("STORYK design", studioText.trim())
-                            (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(clipboard)
-                            Toast.makeText(context, "تم نسخ نص التصميم", Toast.LENGTH_SHORT).show()
-                        }
-                    }, modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)) { Text("نسخ نص التصميم") }'''
-if save_anchor in s:
-    s = s.replace(save_anchor, copy_button, 1)
-elif 'Text("نسخ نص التصميم")' not in s:
-    raise SystemExit("Design save button anchor not found")
+# The home 'All statuses' card must open the dedicated all-statuses page.
+old_route = 'selected = if (isAll) "all" else category.id; page = "statuses"; showFavorites = false'
+new_route = 'selected = if (isAll) "all" else category.id; page = if (isAll) "allstatuses" else "statuses"; showFavorites = false; query = ""'
+if s.count(old_route) == 1:
+    s = s.replace(old_route, new_route, 1)
+elif s.count(new_route) != 1:
+    raise SystemExit(f"Home category navigation anchor expected once, found {s.count(old_route)}")
 
-# Preserve the app's existing startup theme preference; do not force light mode.
-s = s.replace('private val Mint = Color(0xFF16A085)', 'private val Mint = Color(0xFF6C2BD9)', 1)
+# Normalize category IDs for visible counts as well as category filtering.
+s = s.replace(
+    'val count = if (isAll) statuses.count { it.cat != "mine" } else statuses.count { it.cat == category.id }',
+    'val count = if (isAll) statuses.count { it.cat != "mine" } else statuses.count { normalizedCategory(it.cat) == normalizedCategory(category.id) }'
+)
+
+# Keep the main home background green while preserving the existing card layout.
+s = s.replace(
+    'Scaffold(containerColor = if (page == "statuses" && selected == "all" && !showFavorites) Color(0xFF123B32) else if (darkMode) Color(0xFF101827) else Surface, topBar = {',
+    'Scaffold(containerColor = if (page == "statuses" && selected == "all" && !showFavorites) Color(0xFF123B32) else if (darkMode) Color(0xFF101827) else Surface, topBar = {'
+)
+
 p.write_text(s, encoding="utf-8")
-print("STORYK home redesign applied.")
+
+# Assertions are intentional: fail the build if the requested UI is not in
+# the compiled Kotlin source at the required location.
+check = p.read_text(encoding="utf-8")
+home_start = check.find('val homeCategories =')
+title_pos = check.find('"الحالات المميزة"', home_start)
+feed_pos = check.find(anchor, home_start)
+if title_pos < 0 or feed_pos < 0 or title_pos > feed_pos:
+    raise SystemExit("Validation failed: featured title is not below the home categories")
+if new_route not in check:
+    raise SystemExit("Validation failed: home All statuses route is missing")
+if 'normalizedCategory(it.cat) == normalizedCategory(category.id)' not in check:
+    raise SystemExit("Validation failed: normalized home category counts are missing")
+print("PASS: featured title below categories; home All statuses opens dedicated page; category counts normalized.")
