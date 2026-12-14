@@ -14,16 +14,8 @@ s=s.replace('Scaffold(containerColor = if (darkMode) Color(0xFF101827) else Surf
 s=s.replace('colors = TopAppBarDefaults.topAppBarColors(containerColor = Ink)','colors = TopAppBarDefaults.topAppBarColors(containerColor = if (page == "statuses" && selected == "all" && !showFavorites) Color(0xFF123B32) else Ink)')
 s=s.replace('NavigationBar(containerColor = if (darkMode) Color(0xFF1B2736) else Color.White)','NavigationBar(containerColor = if (page == "statuses" && selected == "all" && !showFavorites) Color(0xFF123B32) else if (darkMode) Color(0xFF1B2736) else Color.White)')
 s=s.replace('Column(Modifier.fillMaxWidth().background(Ink).padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = 4.dp)) {','Column(Modifier.fillMaxWidth().background(if (page == "statuses" && selected == "all" && !showFavorites) Color(0xFF123B32) else Ink).padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = 4.dp)) {')
-# Visible feed title below the categories.
-once('                    items(visible, key = { it.id }) { status ->','''                    item {
-                        Text("الحالات", modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 10.dp, bottom = 2.dp), color = Color(0xFFE4C477), fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, textAlign = TextAlign.Right)
-                    }
-                    items(visible, key = { it.id }) { status ->''',"home feed title")
-
-# Route the home-screen "all statuses" card to its dedicated, working page.
-once('''Modifier.weight(1f).heightIn(min = 112.dp).clickable { selected = if (isAll) "all" else category.id; page = "statuses"; showFavorites = false }''',
-      '''Modifier.weight(1f).heightIn(min = 112.dp).clickable { selected = if (isAll) "all" else category.id; page = if (isAll) "allstatuses" else "statuses"; showFavorites = false }''',
-      "home all statuses navigation")
+# The home/category navigation is normalized by apply-quality-fixes-patch.py.
+# Keep its tested multi-line route rather than matching an obsolete one-line anchor.
 # Match category aliases consistently so a category cannot appear empty when its
 # stored status ID uses the canonical equivalent (e.g. faith/religion).
 once('''(selected == "all" || it.cat == selected) &&''',
@@ -31,13 +23,8 @@ once('''(selected == "all" || it.cat == selected) &&''',
       "category status matching")
 s=s.replace('''else statuses.count { it.cat == category.id }''',
             '''else statuses.count { normalizedCategory(it.cat) == normalizedCategory(category.id) }''')
-# Put the requested featured-status heading directly below the category grid.
-once('''                    items(visible, key = { it.id }) { status ->''',
-      '''                    item {
-                        Text("الحالات المميزة", modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 4.dp), color = Color(0xFFE4C477), fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, textAlign = TextAlign.Right)
-                    }
-                    items(visible, key = { it.id }) { status ->''',
-      "featured statuses heading")
+# Featured statuses heading is already placed above the featured feed by the
+# preceding home redesign patch, after the category grid. Do not duplicate it.
 # Reject incomplete/mismatched Cloudflare snapshots and fall back to cache/bundled
 # content instead of displaying empty category pages.
 validator='''private fun isValidStorykSnapshot(root: JSONObject): Boolean {
