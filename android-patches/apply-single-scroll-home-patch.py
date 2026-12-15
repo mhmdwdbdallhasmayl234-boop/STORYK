@@ -138,8 +138,8 @@ while marker in s:
                 break
     if end < 0:
         raise SystemExit("Could not isolate legacy all-statuses shortcut")
-    line_start = s.rfind("\\n", 0, start) + 1
-    line_end = s.find("\\n", end)
+    line_start = s.rfind("\n", 0, start) + 1
+    line_end = s.find("\n", end)
     if line_end < 0:
         line_end = end
     s = s[:line_start] + s[line_end + (1 if line_end < len(s) else 0):]
