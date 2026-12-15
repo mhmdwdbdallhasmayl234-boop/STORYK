@@ -81,20 +81,20 @@ daily_block = daily_block.replace(
 ).replace('Column(Modifier.fillMaxWidth().padding(16.dp))',
           'Column(Modifier.fillMaxWidth().padding(11.dp))')
 daily_item = "item {\n                            " + daily_block + "\n                        }\n"
-# The category title and status feed are independent. Remove the standalone
-# Kotlin "else" branch between them, not any nested inline conditional.
+# The earlier visibility fix may already have detached the category header.
+# If a standalone else remains between the header and feed, remove it; otherwise
+# keep the already-correct independent conditions.
 header_pos = s.find('if (selected != "all" && !showFavorites)')
 empty_pos = s.find('if (visible.isEmpty())', header_pos)
 if header_pos < 0 or empty_pos < 0:
     raise SystemExit("Category header or status feed condition was not found")
 region = s[header_pos:empty_pos]
 standalone_else = list(re.finditer(r'(?m)^[ \\t]*else[ \\t]*$', region))
-if not standalone_else:
-    raise SystemExit("Standalone category-header else branch was not found")
-branch = standalone_else[-1]
-remove_start = header_pos + branch.start()
-remove_end = header_pos + branch.end()
-s = s[:remove_start] + s[remove_end:]
+if standalone_else:
+    branch = standalone_else[-1]
+    remove_start = header_pos + branch.start()
+    remove_end = header_pos + branch.end()
+    s = s[:remove_start] + s[remove_end:]
 header_pos = s.find('if (selected != "all" && !showFavorites)')
 empty_pos = s.find('if (visible.isEmpty())', header_pos)
 if re.search(r'(?m)^[ \\t]*else[ \\t]*$', s[header_pos:empty_pos]):
