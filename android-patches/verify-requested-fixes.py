@@ -5,7 +5,7 @@ import json
 source = Path("storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt").read_text(encoding="utf-8")
 asset = json.loads(Path("storyk_native/app/src/main/assets/storyk_data.json").read_text(encoding="utf-8"))
 
-assert 'الحالات المميزة' in source, "Featured statuses heading is missing"
+assert 'الحالات المميزة' not in source, "Featured statuses section must be removed from the home screen"
 assert 'Text("تصفح المكتبة كاملة"' in source and 'page = "allstatuses"' in source, "Dedicated home all-statuses card is missing"
 assert 'Text("← رجوع"' in source and 'page = "statuses"; selected = "all"' in source, "All statuses visible back button is missing"
 assert 'LaunchedEffect(page, selected, showFavorites) { homeListState.scrollToItem(0) }' in source, "Category scroll reset is missing"
@@ -30,7 +30,7 @@ for category_id in {str(x.get("cat", "")) for x in statuses}:
     values = [str(x.get("text", "")).strip() for x in statuses if str(x.get("cat", "")) == category_id]
     assert len(values) == len(set(values)), f"Exact duplicate statuses remain in {category_id}"
 
-print("PASS: daily status feature and featured feed restored")
+print("PASS: daily status feature retained; featured statuses section removed")
 print("PASS: all statuses back control and scroll-to-top on category changes")
 print("PASS: normalized category matching, home library shortcut, green/gold palette")
 print(f"PASS: {len(categories)} categories; Ramadan and Friday each contain at least 300 statuses")
