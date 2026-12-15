@@ -12,7 +12,7 @@ assert 'LaunchedEffect(page, selected, showFavorites) { homeListState.scrollToIt
 assert 'dailyStatus != null' in source, "Daily status feature was not restored"
 assert 'normalizedCategory(it.cat) == normalizedCategory(category.id)' in source, "Category counts are not normalized"
 assert 'normalizedCategory(it.cat) == normalizedCategory(selected)' in source, "Category feed matching is not normalized"
-assert 'RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().clickable { selectedStatus = status }' in source, "Category cards do not match All statuses style"
+assert 'items(categoryCards.chunked(3))' in source and 'Modifier.weight(1f).heightIn(min = 118.dp).clickable' in source and 'page = if (isAll) "allstatuses" else "statuses"' in source, "Three-column category navigation is missing"
 assert 'Color(0xFF123B32)' in source and 'Color(0xFFD9B96E)' in source, "Green/gold home palette missing"
 
 def norm(value):
