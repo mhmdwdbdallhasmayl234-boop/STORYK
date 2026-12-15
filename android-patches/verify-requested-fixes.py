@@ -5,11 +5,14 @@ import json
 source = Path("storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt").read_text(encoding="utf-8")
 asset = json.loads(Path("storyk_native/app/src/main/assets/storyk_data.json").read_text(encoding="utf-8"))
 
-assert '"الحالات المميزة"' in source, "Featured statuses section is missing from home"
+assert '"الحالات المميزة"' not in source, "Redundant featured heading must be removed"
 assert 'Text("تصفح المكتبة كاملة"' in source and 'page = "allstatuses"' in source, "Existing single home all-statuses shortcut is missing"
 assert source.count('Text("تصفح المكتبة كاملة"') == 1, "Home must contain exactly one all-statuses shortcut"
 assert 'items(categoryCards.chunked(3))' not in source, "Category grid must not appear on the home screen"
 assert 'Text("← رجوع"' in source and 'page = "statuses"; selected = "all"' in source, "All statuses page back control is missing"
+assert 'page = "allstatuses"; selected = "all"; showFavorites = false; query = ""' in source, "All Statuses entry is missing from the Categories page"
+assert 'Text("مفضلة", color = if (liked)' in source and 'Text("مشاركة", color = Mint)' in source, "Category status cards must expose favorite and share actions"
+assert 'Text("⧉", color = Mint' in source, "Category status cards must expose copy action"
 assert 'LaunchedEffect(page, selected, showFavorites) { homeListState.scrollToItem(0) }' in source, "Category scroll reset is missing"
 assert 'state = homeListState' in source, "Home must use one shared scrollable LazyColumn"
 assert 'dailyStatus != null' in source, "Daily status feature was not retained"
