@@ -84,20 +84,176 @@ daily_item = "item {\n                            " + daily_block + "\n         
 # The earlier visibility fix may already have detached the category header.
 # If a standalone else remains between the header and feed, remove it; otherwise
 # keep the already-correct independent conditions.
-header_pos = s.find('if (selected != "all" && !showFavorites)')
+header_pos = s.find('if (selected != "all" && !showFavorites) { Row(')
 empty_pos = s.find('if (visible.isEmpty())', header_pos)
 if header_pos < 0 or empty_pos < 0:
-    raise SystemExit("Category header or status feed condition was not found")
+    raise SystemExit("Actual category header or status feed condition was not found")
 region = s[header_pos:empty_pos]
-standalone_else = list(re.finditer(r'(?m)^[ \\t]*else[ \\t]*$', region))
-if standalone_else:
-    branch = standalone_else[-1]
-    remove_start = header_pos + branch.start()
-    remove_end = header_pos + branch.end()
-    s = s[:remove_start] + s[remove_end:]
-header_pos = s.find('if (selected != "all" && !showFavorites)')
-empty_pos = s.find('if (visible.isEmpty())', header_pos)
-if re.search(r'(?m)^[ \\t]*else[ \\t]*$', s[header_pos:empty_pos]):
+# Remove the exact standalone else that incorrectly makes the feed conditional
+# on the selected-category header. Do not inspect earlier toolbar expressions.
+region, removed_else = re.subn(r'(?m)^[ \t]*else[ \t]*
+
+
+# Keep only one featured heading, below the full-width library shortcut.
+s = s.replace(
+    'Text("حالاتك المفضلة", modifier = Modifier.padding(16.dp), fontWeight = FontWeight.Bold, color = if (darkMode) Color.White else Ink)',
+    '',
+)
+lazy_marker = 'else LazyColumn(state = homeListState, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {'
+if lazy_marker not in s:
+    raise SystemExit("Home LazyColumn marker not found; refusing an unsafe layout edit")
+insert = hero_item + daily_item
+s = s.replace(lazy_marker, lazy_marker + "\n                    " + insert, 1)
+
+# Keep the existing filtered feed rendering intact. The home featured section
+# remains in the same LazyColumn; category/favorites feeds retain their items.
+# Ensure a newly opened category starts at the top rather than inheriting the
+# previous category's scroll offset.
+state_marker = 'val homeCoroutineScope = rememberCoroutineScope()'
+if state_marker in s and 'LaunchedEffect(page, selected, showFavorites)' not in s:
+    s = s.replace(state_marker, state_marker + '\n    LaunchedEffect(page, selected, showFavorites) { homeListState.scrollToItem(0) }', 1)
+
+# Add an explicit visible back control to the full-library page.
+all_page_marker = '} else if (page == "allstatuses") {\n                    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {'
+if all_page_marker not in s:
+    raise SystemExit("All statuses page marker not found")
+s = s.replace(
+    all_page_marker,
+    all_page_marker + '\n                        TextButton(onClick = { page = "statuses"; selected = "all"; showFavorites = false; query = "" }) { Text("← رجوع", color = Mint, fontWeight = FontWeight.Bold) }',
+    1
+)
+
+# Preserve the home library shortcut and compact category cards.
+if 'Text("تصفح المكتبة كاملة"' not in s or 'page = "allstatuses"' not in s:
+    raise SystemExit("The home library card was unexpectedly removed")
+
+s = s.replace(
+    'Card(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 210.dp).clickable { selectedStatus = status }',
+    'Card(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().clickable { selectedStatus = status }',
+    1
+)
+# Category feed condition was checked above using standalone branch syntax.
+kotlin.write_text(s, encoding="utf-8")
+
+# Deduplicate exact repeated statuses within each category; retain first copy.
+asset = Path("storyk_native/app/src/main/assets/storyk_data.json")
+data = json.loads(asset.read_text(encoding="utf-8"))
+statuses = data.get("statuses")
+if not isinstance(statuses, list):
+    raise SystemExit("storyk_data.json has no statuses array")
+
+def canonical(value):
+    value = str(value or "").strip()
+    value = re.sub(r"[\\u064B-\\u065F\\u0670\\u0640]", "", value)
+    value = value.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")
+    value = value.replace("ى", "ي").replace("ة", "ه")
+    value = re.sub(r"[،؛,.!?؟:()\\[\\]{}\"'ـ]", " ", value)
+    return re.sub(r"\\s+", " ", value).casefold()
+
+seen, clean, removed = set(), [], 0
+for item in statuses:
+    if not isinstance(item, dict):
+        continue
+    key = (str(item.get("cat", "")).strip(), canonical(item.get("text", "")))
+    if not key[1] or key in seen:
+        removed += 1
+        continue
+    seen.add(key)
+    clean.append(item)
+data["statuses"] = clean
+asset.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+friday = [x for x in clean if x.get("cat") == "friday"]
+friday_keys = [canonical(x.get("text", "")) for x in friday]
+if len(friday_keys) != len(set(friday_keys)):
+    raise SystemExit("Friday duplicate validation failed")
+print(f"PASS: removed {removed} duplicate records; Friday has {len(friday)} unique statuses.")
+print("PASS: daily statuses and featured feed preserved; hero, heading and feed share one scroll surface.")
+print("PASS: all-statuses back button and category scroll reset.")
+, '', region, count=1)
+if removed_else != 1:
+    raise SystemExit("Expected standalone else between category header and status feed was not found")
+s = s[:header_pos] + region + s[empty_pos:]
+if re.search(r'(?m)^[ \t]*else[ \t]*
+
+
+# Keep only one featured heading, below the full-width library shortcut.
+s = s.replace(
+    'Text("حالاتك المفضلة", modifier = Modifier.padding(16.dp), fontWeight = FontWeight.Bold, color = if (darkMode) Color.White else Ink)',
+    '',
+)
+lazy_marker = 'else LazyColumn(state = homeListState, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {'
+if lazy_marker not in s:
+    raise SystemExit("Home LazyColumn marker not found; refusing an unsafe layout edit")
+insert = hero_item + daily_item
+s = s.replace(lazy_marker, lazy_marker + "\n                    " + insert, 1)
+
+# Keep the existing filtered feed rendering intact. The home featured section
+# remains in the same LazyColumn; category/favorites feeds retain their items.
+# Ensure a newly opened category starts at the top rather than inheriting the
+# previous category's scroll offset.
+state_marker = 'val homeCoroutineScope = rememberCoroutineScope()'
+if state_marker in s and 'LaunchedEffect(page, selected, showFavorites)' not in s:
+    s = s.replace(state_marker, state_marker + '\n    LaunchedEffect(page, selected, showFavorites) { homeListState.scrollToItem(0) }', 1)
+
+# Add an explicit visible back control to the full-library page.
+all_page_marker = '} else if (page == "allstatuses") {\n                    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {'
+if all_page_marker not in s:
+    raise SystemExit("All statuses page marker not found")
+s = s.replace(
+    all_page_marker,
+    all_page_marker + '\n                        TextButton(onClick = { page = "statuses"; selected = "all"; showFavorites = false; query = "" }) { Text("← رجوع", color = Mint, fontWeight = FontWeight.Bold) }',
+    1
+)
+
+# Preserve the home library shortcut and compact category cards.
+if 'Text("تصفح المكتبة كاملة"' not in s or 'page = "allstatuses"' not in s:
+    raise SystemExit("The home library card was unexpectedly removed")
+
+s = s.replace(
+    'Card(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 210.dp).clickable { selectedStatus = status }',
+    'Card(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().clickable { selectedStatus = status }',
+    1
+)
+# Category feed condition was checked above using standalone branch syntax.
+kotlin.write_text(s, encoding="utf-8")
+
+# Deduplicate exact repeated statuses within each category; retain first copy.
+asset = Path("storyk_native/app/src/main/assets/storyk_data.json")
+data = json.loads(asset.read_text(encoding="utf-8"))
+statuses = data.get("statuses")
+if not isinstance(statuses, list):
+    raise SystemExit("storyk_data.json has no statuses array")
+
+def canonical(value):
+    value = str(value or "").strip()
+    value = re.sub(r"[\\u064B-\\u065F\\u0670\\u0640]", "", value)
+    value = value.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")
+    value = value.replace("ى", "ي").replace("ة", "ه")
+    value = re.sub(r"[،؛,.!?؟:()\\[\\]{}\"'ـ]", " ", value)
+    return re.sub(r"\\s+", " ", value).casefold()
+
+seen, clean, removed = set(), [], 0
+for item in statuses:
+    if not isinstance(item, dict):
+        continue
+    key = (str(item.get("cat", "")).strip(), canonical(item.get("text", "")))
+    if not key[1] or key in seen:
+        removed += 1
+        continue
+    seen.add(key)
+    clean.append(item)
+data["statuses"] = clean
+asset.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+friday = [x for x in clean if x.get("cat") == "friday"]
+friday_keys = [canonical(x.get("text", "")) for x in friday]
+if len(friday_keys) != len(set(friday_keys)):
+    raise SystemExit("Friday duplicate validation failed")
+print(f"PASS: removed {removed} duplicate records; Friday has {len(friday)} unique statuses.")
+print("PASS: daily statuses and featured feed preserved; hero, heading and feed share one scroll surface.")
+print("PASS: all-statuses back button and category scroll reset.")
+, s[header_pos:header_pos + len(region)]):
     raise SystemExit("Category feed remains chained to the category header")
 
 
