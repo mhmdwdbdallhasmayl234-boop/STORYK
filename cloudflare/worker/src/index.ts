@@ -299,13 +299,13 @@ async function deviceUnregister(request:Request,env:Env):Promise<Response>{
   if (await rateLimited(request, env, "device-unregister", 20)) return rateLimitResponse();
   const d=await readJson(request, 8 * 1024);
   const token=typeof d?.token==="string"?d.token.trim():"";
-  if(token.length<100||token.length>4096||!/^[A-Za-z0-9_:\-]+$/.test(token))return json({error:"invalid_token"},400);
+  if(token.length<100||token.length>4096||!/^[\\x21-\\x7E]+$/.test(token))return json({error:"invalid_token"},400);
   await env.DB.prepare("DELETE FROM device_tokens WHERE token=?").bind(token).run();
   // Same response whether the token existed or not; do not expose registration state.
   return json({ok:true});
 }
 async function sendPush(request:Request,env:Env):Promise<Response>{
-  if(!authorized(request,env))return json({error:"unauthorized"},401);
+  if(!(await authorized(request,env)))return json({error:"unauthorized"},401);
   if(!env.FCM_SERVICE_ACCOUNT_JSON)return json({error:"fcm_service_account_not_configured"},503);
   const d=await readJson(request); const title=typeof d?.title==="string"?d.title.trim().slice(0,90):"";
   const body=typeof d?.body==="string"?d.body.trim().slice(0,900):""; const segment=typeof d?.segment==="string"?d.segment:"all";
