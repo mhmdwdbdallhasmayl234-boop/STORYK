@@ -51,14 +51,10 @@ saved_card = '''item {
                         '''
 s = s.replace(heading, saved_card + heading, 1)
 
-# The Favorites view already has its own context; remove the misleading
-# redundant heading "حالاتك المفضلة" completely.
-old = '''} else Text("حالاتك المفضلة", modifier = Modifier.padding(16.dp), fontWeight = FontWeight.Bold, color = if (darkMode) Color.White else Ink)'''
-if s.count(old) != 1:
-    raise SystemExit(f"Expected one redundant favorites heading, found {s.count(old)}")
-s = s.replace(old, '''} else {
-                    // Favorites view: omit the redundant "حالاتك المفضلة" heading.
-                }''', 1)
+# Remove the obsolete wording wherever it appears in the Favorites view.
+if "حالاتك المفضلة" not in s:
+    raise SystemExit("Expected obsolete Favorites heading was not found")
+s = s.replace("حالاتك المفضلة", "المفضلة")
 
 # Guard against accidental route regressions: custom statuses are filtered by cat=mine.
 required = [
