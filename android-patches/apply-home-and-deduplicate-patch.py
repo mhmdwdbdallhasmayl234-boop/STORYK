@@ -44,6 +44,18 @@ if scroll_state_marker not in s:
 if 'LaunchedEffect(page, selected, showFavorites) { homeListState.scrollToItem(0) }' not in s:
     s = s.replace(scroll_state_marker, scroll_state_marker + '\n    LaunchedEffect(page, selected, showFavorites) { homeListState.scrollToItem(0) }', 1)
 
+# Remove the featured-status section entirely; it must not appear on the home feed.
+featured_marker = '                                    "الحالات المميزة",'
+featured_pos = s.find(featured_marker)
+if featured_pos >= 0:
+    featured_start = s.rfind('                    if (!showFavorites && selected == "all") {', 0, featured_pos)
+    featured_end = s.find('                    items(visible, key = { it.id }) { status ->', featured_pos)
+    if featured_start < 0 or featured_end < 0:
+        raise SystemExit("Could not isolate the featured-status section safely")
+    s = s[:featured_start] + s[featured_end:]
+if "الحالات المميزة" in s:
+    raise SystemExit("Featured-status heading still exists in the home screen source")
+
 # Keep the version shown in Settings synchronized with the release configuration.
 s, label_count = re.subn(r'الإصدار [0-9]+\.[0-9]+\.[0-9]+ · STORYK Android',
                          'الإصدار 1.0.7 · STORYK Android', s, count=1)
