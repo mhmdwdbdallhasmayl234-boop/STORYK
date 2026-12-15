@@ -1,4 +1,5 @@
 name: Build STORYK Android APK
+# Home layout correction: single-scroll home, one library shortcut, featured statuses.
 
 on:
   workflow_dispatch:
