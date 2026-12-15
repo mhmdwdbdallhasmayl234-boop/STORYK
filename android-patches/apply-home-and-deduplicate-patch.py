@@ -44,17 +44,49 @@ if scroll_state_marker not in s:
 if 'LaunchedEffect(page, selected, showFavorites) { homeListState.scrollToItem(0) }' not in s:
     s = s.replace(scroll_state_marker, scroll_state_marker + '\n    LaunchedEffect(page, selected, showFavorites) { homeListState.scrollToItem(0) }', 1)
 
-# Remove the featured-status section entirely; it must not appear on the home feed.
-featured_marker = '                                    "الحالات المميزة",'
-featured_pos = s.find(featured_marker)
-if featured_pos >= 0:
-    featured_start = s.rfind('                    if (!showFavorites && selected == "all") {', 0, featured_pos)
-    featured_end = s.find('                    items(visible, key = { it.id }) { status ->', featured_pos)
-    if featured_start < 0 or featured_end < 0:
-        raise SystemExit("Could not isolate the featured-status section safely")
-    s = s[:featured_start] + s[featured_end:]
-if "الحالات المميزة" in s:
-    raise SystemExit("Featured-status heading still exists in the home screen source")
+# Keep the featured-status section on the home screen, after the single
+# existing All statuses shortcut. Remove only the category-grid rows from the
+# home LazyColumn; category navigation remains available on its own page.
+grid_marker = "items(categoryCards.chunked(3)) {"
+grid_pos = s.find(grid_marker)
+if grid_pos < 0:
+    raise SystemExit("Home category grid marker not found")
+open_brace = s.find("{", grid_pos)
+depth = 0
+close_brace = -1
+for i in range(open_brace, len(s)):
+    if s[i] == "{":
+        depth += 1
+    elif s[i] == "}":
+        depth -= 1
+        if depth == 0:
+            close_brace = i + 1
+            break
+if close_brace < 0:
+    raise SystemExit("Could not isolate home category grid")
+# Remove the LazyColumn item call only, preserving category-page code.
+line_start = s.rfind("\n", 0, grid_pos) + 1
+line_end = s.find("\n", close_brace)
+if line_end < 0:
+    line_end = close_brace
+s = s[:line_start] + s[line_end + (1 if line_end < len(s) else 0):]
+if "items(categoryCards.chunked(3))" in s:
+    raise SystemExit("Home category grid was not fully removed")
+if '"الحالات المميزة"' not in s:
+    raise SystemExit("Featured statuses section missing from home after category removal")
+if 'Text("تصفح المكتبة كاملة"' not in s or 'page = "allstatuses"' not in s:
+    raise SystemExit("Existing single all-statuses shortcut missing")
+# Slightly compact the daily-status card without changing its design.
+daily_marker = 'if (!showFavorites && selected == "all" && dailyStatus != null)'
+daily_pos = s.find(daily_marker)
+if daily_pos < 0:
+    raise SystemExit("Daily status card marker not found")
+daily_end = s.find('items(visible, key = { it.id })', daily_pos)
+if daily_end < 0:
+    raise SystemExit("Could not locate end of home header area")
+daily_block = s[daily_pos:daily_end]
+daily_block = daily_block.replace(".padding(16.dp)", ".padding(13.dp)", 1)
+s = s[:daily_pos] + daily_block + s[daily_end:]
 
 # Keep the version shown in Settings synchronized with the release configuration.
 s, label_count = re.subn(r'الإصدار [0-9]+\.[0-9]+\.[0-9]+ · STORYK Android',
