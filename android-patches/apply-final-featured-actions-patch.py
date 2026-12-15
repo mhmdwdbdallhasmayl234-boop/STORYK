@@ -18,7 +18,7 @@ title = '''item {
                             )
                         }
                         '''
-s = s.replace(anchor, title + anchor, 1)
+s = s.replace(anchor, title + anchor.replace('.take(6)', '.take(12)'), 1)
 
 # Remove the saved-status shortcut card from the Categories page; it belongs outside category feeds.
 marker = 'Text("حالاتي المحفوظة"'
