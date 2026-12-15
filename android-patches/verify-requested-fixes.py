@@ -7,7 +7,7 @@ asset = json.loads(Path("storyk_native/app/src/main/assets/storyk_data.json").re
 
 assert '"الحالات المميزة"' not in source, "Redundant featured heading must be removed"
 assert 'Text("تصفح المكتبة كاملة"' in source and 'page = "allstatuses"' in source, "Existing single home all-statuses shortcut is missing"
-assert source.count('Text("تصفح المكتبة كاملة"') == 1, "Home must contain exactly one all-statuses shortcut"
+assert source.count('Text("تصفح المكتبة كاملة"') == 2, "Home and Categories must each contain one All Statuses shortcut"
 assert 'items(categoryCards.chunked(3))' not in source, "Category grid must not appear on the home screen"
 assert 'Text("← رجوع"' in source and 'page = "statuses"; selected = "all"' in source, "All statuses page back control is missing"
 assert 'page = "allstatuses"; selected = "all"; showFavorites = false; query = ""' in source, "All Statuses entry is missing from the Categories page"
