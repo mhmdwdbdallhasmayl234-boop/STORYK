@@ -37,6 +37,13 @@ if 'Text("← رجوع"' not in s:
         1
     )
 
+# Reset the shared status list whenever a category or page is opened.
+scroll_state_marker = 'val homeCoroutineScope = rememberCoroutineScope()'
+if scroll_state_marker not in s:
+    raise SystemExit("Home scroll coroutine state marker not found")
+if 'LaunchedEffect(page, selected, showFavorites) { homeListState.scrollToItem(0) }' not in s:
+    s = s.replace(scroll_state_marker, scroll_state_marker + '\n    LaunchedEffect(page, selected, showFavorites) { homeListState.scrollToItem(0) }', 1)
+
 # Keep the version shown in Settings synchronized with the release configuration.
 s, label_count = re.subn(r'الإصدار [0-9]+\.[0-9]+\.[0-9]+ · STORYK Android',
                          'الإصدار 1.0.7 · STORYK Android', s, count=1)
