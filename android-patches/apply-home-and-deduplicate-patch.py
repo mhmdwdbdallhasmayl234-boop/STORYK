@@ -26,6 +26,17 @@ if re.search(r"(?m)^[ \t]*else[ \t]*$", region):
 if "if (visible.isEmpty())" not in s[header_pos:]:
     raise SystemExit("Status feed condition was lost during category repair")
 
+# The dedicated all-statuses page must have an explicit return control.
+all_page_marker = '} else if (page == "allstatuses") {\n                    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {'
+if all_page_marker not in s:
+    raise SystemExit("All statuses page marker not found")
+if 'Text("← رجوع"' not in s:
+    s = s.replace(
+        all_page_marker,
+        all_page_marker + '\n                        TextButton(onClick = { page = "statuses"; selected = "all"; showFavorites = false; query = "" }) { Text("← رجوع", color = Mint, fontWeight = FontWeight.Bold) }',
+        1
+    )
+
 # Keep the version shown in Settings synchronized with the release configuration.
 s, label_count = re.subn(r'الإصدار [0-9]+\.[0-9]+\.[0-9]+ · STORYK Android',
                          'الإصدار 1.0.7 · STORYK Android', s, count=1)
