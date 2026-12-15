@@ -81,16 +81,25 @@ daily_block = daily_block.replace(
 ).replace('Column(Modifier.fillMaxWidth().padding(16.dp))',
           'Column(Modifier.fillMaxWidth().padding(11.dp))')
 daily_item = "item {\n                            " + daily_block + "\n                        }\n"
-# The category title and status feed must be independent conditions. A
-# chained else made every non-"all" category show only its heading.
-s, category_feed_fix_count = re.subn(
-    r'\}\s*else\s*if \(visible\.isEmpty\(\)\)',
-    '}\\n                if (visible.isEmpty())',
-    s,
-    count=1,
-)
-if category_feed_fix_count != 1:
-    raise SystemExit("Could not detach category header from the visible status feed")
+# The category title and the status feed must be separate conditions.
+# Remove only the "else" located between the category header and the empty/feed
+# branch. This avoids brittle whitespace-dependent matching.
+header_pos = s.find('if (selected != "all" && !showFavorites)')
+empty_pos = s.find('if (visible.isEmpty())', header_pos)
+if header_pos < 0 or empty_pos < 0:
+    raise SystemExit("Category header or status feed condition was not found")
+else_pos = s.rfind("else", header_pos, empty_pos)
+if else_pos < 0:
+    raise SystemExit("Could not locate the chained else before the category feed")
+before_else = s[else_pos - 1] if else_pos > 0 else "\\n"
+after_else = s[else_pos + 4] if else_pos + 4 < len(s) else "\\n"
+if not before_else.isspace() or not after_else.isspace():
+    raise SystemExit("Refusing to remove an else token that is not a standalone branch")
+s = s[:else_pos] + s[else_pos + 4:]
+header_pos = s.find('if (selected != "all" && !showFavorites)')
+empty_pos = s.find('if (visible.isEmpty())', header_pos)
+if "else" in s[header_pos:empty_pos]:
+    raise SystemExit("Category feed remains chained to the category header")
 
 
 # Keep only one featured heading, below the full-width library shortcut.
