@@ -85,7 +85,7 @@ async function authorized(request: Request, env: Env): Promise<boolean> {
   return diff === 0;
 }
 
-async function readJson(request: Request, maxBytes = 64 * 1024): Promise<any | null> {
+async function readJson(request: Request, maxBytes = 512 * 1024): Promise<any | null> {
   const length = Number(request.headers.get("content-length") || 0);
   if (length > maxBytes) return null;
   try {
@@ -288,7 +288,7 @@ async function deviceRegister(request:Request,env:Env):Promise<Response>{
   if (await rateLimited(request, env, "device-register", 20)) return rateLimitResponse();
   const d=await readJson(request, 8 * 1024);
   const token=typeof d?.token==="string"?d.token.trim():"";
-  if(token.length<100||token.length>4096||!/^[A-Za-z0-9_:\-]+$/.test(token))return json({error:"invalid_token"},400);
+  if(token.length<100||token.length>4096||!/^[\\x21-\\x7E]+$/.test(token))return json({error:"invalid_token"},400);
   // The app currently supports the global audience only; never let public clients
   // create arbitrary segments that affect administrative notification targeting.
   if (d.segment !== undefined && d.segment !== "all") return json({error:"invalid_segment"},400);
