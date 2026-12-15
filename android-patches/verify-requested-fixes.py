@@ -14,6 +14,10 @@ assert 'page = "allstatuses"; selected = "all"; showFavorites = false; query = "
 assert 'Text("مفضلة", color = Color(0xFFE34D68))' in source and 'Text("مشاركة", color = Color(0xFF2EAD68))' in source, "Category status cards must expose red favorite and green share actions"
 assert 'Text("⧉", color = Color(0xFF2EAD68)' in source, "Category status cards must expose green copy action"
 assert 'featuredLiked' in source and 'Text("نسخ", color = Color(0xFF2EAD68))' in source, "Featured cards must expose colored copy/favorite/share actions"
+assert 'حالاتك المفضلة' not in source, "Redundant Favorites heading must be removed"
+assert '"حالاتي المحفوظة"' in source, "Home saved-status shortcut is missing"
+assert 'selected = "mine"' in source and 'showFavorites = false' in source, "Saved-status shortcut must open custom statuses, not favorites"
+assert 'customStatuses.size' in source, "Saved-status shortcut count must use the user's custom statuses"
 assert 'الحالات المميزة' in source and '.take(12)' in source, "Featured section must be visible and contain rotating cards"
 category_start = source.find('} else if (page == "categories") {')
 category_end = source.find('} else if (page == "allstatuses") {', category_start)
