@@ -66,7 +66,7 @@ category_page = '''} else if (page == "categories") {
                 '''
 s = s[:start] + category_page + s[end:]
 
-# Make featured statuses plentiful, distinct, daily-rotating, and library-like.
+# Make featured statuses plentiful, distinct, daily-rotating, and visually consistent.
 featured_anchor = 'statuses.asSequence().filter { it.cat != "mine" }.take(8).forEach { featured ->'
 if featured_anchor not in s:
     raise SystemExit("Featured statuses source anchor not found")
@@ -80,7 +80,7 @@ featured_replacement = '''val featuredPool = statuses.asSequence()
                                     .take(12)
                                     .forEach { featured ->'''
 s = s.replace(featured_anchor, featured_replacement, 1)
-# Match the library card visual language while preserving existing click/save actions.
+# Update only the featured-card styling, leaving its existing click behavior intact.
 home_featured_start = s.find('val featuredPool = statuses.asSequence()')
 home_featured_end = s.find('''                                    }
                                 }
