@@ -22,6 +22,7 @@ on:
       - 'android-patches/apply-home-and-deduplicate-patch.py'
       - 'android-patches/apply-categories-favorites-featured-patch.py'
       - 'android-patches/apply-single-scroll-home-patch.py'
+      - 'android-patches/apply-category-card-navigation-patch.py'
       - 'android-patches/remove-launcher-star.py'
       - '.github/workflows/build-storyk-android.yml'
 
@@ -184,6 +185,9 @@ jobs:
 
       - name: Build the entire home as one vertical scroll
         run: python3 android-patches/apply-single-scroll-home-patch.py
+
+      - name: Fix category card grid and category-only navigation
+        run: python3 android-patches/apply-category-card-navigation-patch.py
 
       - name: Verify all requested home and category fixes
         run: python3 android-patches/verify-requested-fixes.py
