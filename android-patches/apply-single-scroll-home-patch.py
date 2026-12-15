@@ -157,7 +157,7 @@ p.write_text(s, encoding="utf-8")
 # Structural assertions verify a single home scroll container and exact order.
 check = p.read_text(encoding="utf-8")
 home_pos = check.find('} else if (page == "statuses" && selected == "all" && !showFavorites) {')
-home_end = check.find('} else {\\n                if (selected != "all" && !showFavorites)', home_pos)
+home_end = check.find('} else {\n                if (selected != "all" && !showFavorites)', home_pos)
 if home_pos < 0 or home_end < 0:
     raise SystemExit("Home-only scroll branch boundaries are missing")
 block = check[home_pos:home_end]
