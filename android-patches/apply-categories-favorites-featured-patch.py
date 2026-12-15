@@ -66,53 +66,39 @@ category_page = '''} else if (page == "categories") {
                 '''
 s = s[:start] + category_page + s[end:]
 
-# Make featured statuses plentiful, rotate daily, and use the same full card language as the library.
-needle = '''                        items(statuses.filter { it.cat != "mine" }.take(6), key = { "featured-${it.id}" }) { featured ->
-                            Card(
-                                Modifier.fillMaxWidth().heightIn(min = 82.dp).clickable { selectedStatus = featured },
-                                shape = RoundedCornerShape(18.dp),
-                                colors = CardDefaults.cardColors(containerColor = if (darkMode) Color(0xFF1B2736) else Color(0xFFF3F6F1)),
-                                elevation = CardDefaults.cardElevation(2.dp)
-                            ) {
-                                Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(featured.text, modifier = Modifier.fillMaxWidth(), color = if (darkMode) Color.White else Ink, fontSize = 15.sp, lineHeight = 24.sp, maxLines = 3, textAlign = TextAlign.Right)
-                                    Text("اقرأ الحالة ←", modifier = Modifier.fillMaxWidth(), color = Mint, fontSize = 11.sp, textAlign = TextAlign.Start, fontWeight = FontWeight.Bold)
+# Make featured statuses plentiful, distinct, daily-rotating, and library-like.
+featured_anchor = 'statuses.asSequence().filter { it.cat != "mine" }.take(8).forEach { featured ->'
+if featured_anchor not in s:
+    raise SystemExit("Featured statuses source anchor not found")
+featured_replacement = '''val featuredPool = statuses.asSequence()
+                                    .filter { it.cat != "mine" }
+                                    .distinctBy { it.text.trim().replace(Regex("\\s+"), " ") }
+                                    .toList()
+                                val featuredStart = if (featuredPool.isEmpty()) 0 else Math.floorMod(java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_YEAR), featuredPool.size)
+                                featuredPool.indices
+                                    .map { featuredPool[(featuredStart + it) % featuredPool.size] }
+                                    .take(12)
+                                    .forEach { featured ->'''
+s = s.replace(featured_anchor, featured_replacement, 1)
+# Match the library card visual language while preserving existing click/save actions.
+home_featured_start = s.find('val featuredPool = statuses.asSequence()')
+home_featured_end = s.find('''                                    }
                                 }
                             }
-                        }'''
-replacement = '''                        val featuredPool = remember(statuses) { statuses.filter { it.cat != "mine" }.distinctBy { normalizeArabic(it.text) } }
-                        val featuredStart = if (featuredPool.isEmpty()) 0 else Math.floorMod(java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_YEAR), featuredPool.size)
-                        val featuredStatuses = (0 until minOf(12, featuredPool.size)).map { featuredPool[(featuredStart + it) % featuredPool.size] }
-                        items(featuredStatuses, key = { "featured-${it.id}" }) { featured ->
-                            Card(
-                                Modifier.fillMaxWidth().heightIn(min = 150.dp).clickable { selectedStatus = featured },
-                                shape = RoundedCornerShape(22.dp),
-                                colors = CardDefaults.cardColors(containerColor = if (darkMode) Color(0xFF1B2736) else Color.White),
-                                elevation = CardDefaults.cardElevation(2.dp)
-                            ) {
-                                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 17.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(featured.text, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), textAlign = TextAlign.Right, color = if (darkMode) Color(0xFFF2F5F8) else Ink, fontSize = 17.sp, lineHeight = 29.sp)
-                                    Text("اضغط لقراءة الحالة كاملة", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Start, color = Mint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        TextButton(onClick = {
-                                            val clip = android.content.ClipData.newPlainText("STORYK", featured.text)
-                                            (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(clip)
-                                            Toast.makeText(context, "تم نسخ الحالة", Toast.LENGTH_SHORT).show()
-                                        }) { Text("نسخ", color = Mint) }
-                                        val liked = favorites.contains(featured.id.toString())
-                                        TextButton(onClick = {
-                                            if (liked) favorites.remove(featured.id.toString()) else favorites.add(featured.id.toString())
-                                            onFavoritesChanged(favorites.toSet())
-                                        }) { Text(if (liked) "♥ محفوظة" else "♡ حفظ", color = Color(0xFFE34D68)) }
-                                    }
-                                }
-                            }
-                        }'''
-if needle not in s:
-    raise SystemExit("Featured cards block not found exactly; no changes written")
-s = s.replace(needle, replacement, 1)
+                        }
+                    }''', home_featured_start)
+if home_featured_start < 0 or home_featured_end < 0:
+    raise SystemExit("Could not isolate featured card section for styling")
+featured_region = s[home_featured_start:home_featured_end]
+featured_region = featured_region.replace('.heightIn(min = 82.dp)', '.heightIn(min = 150.dp)')
+featured_region = featured_region.replace('RoundedCornerShape(18.dp)', 'RoundedCornerShape(22.dp)')
+featured_region = featured_region.replace('else Color(0xFFF3F6F1)', 'else Color.White')
+featured_region = featured_region.replace('padding(15.dp)', 'padding(horizontal = 18.dp, vertical = 17.dp)')
+featured_region = featured_region.replace('fontSize = 15.sp, lineHeight = 24.sp, maxLines = 3', 'fontSize = 17.sp, lineHeight = 29.sp')
+s = s[:home_featured_start] + featured_region + s[home_featured_end:]
 
 # Use a neutral library/book glyph instead of the AI-like sparkle.
+s = s.replace('Text("✨", fontSize = 25.sp)', 'Text("▤", fontSize = 25.sp)', 1)
 s = s.replace('Text("✦", fontSize = 25.sp)', 'Text("▤", fontSize = 25.sp)', 1)
 
 p.write_text(s, encoding="utf-8")
