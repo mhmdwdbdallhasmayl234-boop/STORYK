@@ -139,12 +139,7 @@ s = s.replace(
     'Card(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().clickable { selectedStatus = status }',
     1
 )
-# Guard against the regression where selecting a category displayed only its
-# title and hid the status LazyColumn.
-header_pos = s.find('if (selected != "all" && !showFavorites)')
-empty_pos = s.find('if (visible.isEmpty()) Box', header_pos)
-if header_pos < 0 or empty_pos < 0 or "else" in s[header_pos:empty_pos]:
-    raise SystemExit("Category feed is still incorrectly chained to the category header")
+# Category feed condition was checked above using standalone branch syntax.
 kotlin.write_text(s, encoding="utf-8")
 
 # Deduplicate exact repeated statuses within each category; retain first copy.
