@@ -5,14 +5,17 @@ import json
 source = Path("storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt").read_text(encoding="utf-8")
 asset = json.loads(Path("storyk_native/app/src/main/assets/storyk_data.json").read_text(encoding="utf-8"))
 
-assert '"الحالات المميزة"' not in source, "Redundant featured heading must be removed"
+assert source.count('"الحالات المميزة"') == 1, "Home featured heading must appear exactly once"
 assert 'Text("تصفح المكتبة كاملة"' in source and 'page = "allstatuses"' in source, "Existing single home all-statuses shortcut is missing"
 assert source.count('Text("تصفح المكتبة كاملة"') == 2, "Home and Categories must each contain one All Statuses shortcut"
 assert 'items(categoryCards.chunked(3))' not in source, "Category grid must not appear on the home screen"
 assert 'Text("← رجوع"' in source and 'page = "statuses"; selected = "all"' in source, "All statuses page back control is missing"
 assert 'page = "allstatuses"; selected = "all"; showFavorites = false; query = ""' in source, "All Statuses entry is missing from the Categories page"
-assert 'Text("مفضلة", color = if (liked)' in source and 'Text("مشاركة", color = Mint)' in source, "Category status cards must expose favorite and share actions"
-assert 'Text("⧉", color = Mint' in source, "Category status cards must expose copy action"
+assert 'Text("مفضلة", color = Color(0xFFE34D68))' in source and 'Text("مشاركة", color = Color(0xFF2EAD68))' in source, "Category status cards must expose red favorite and green share actions"
+assert 'Text("⧉", color = Color(0xFF2EAD68)' in source, "Category status cards must expose green copy action"
+assert 'featuredLiked' in source and 'Text("نسخ", color = Color(0xFF2EAD68))' in source, "Featured cards must expose colored copy/favorite/share actions"
+assert 'الحالات المميزة' in source and '.take(12)' in source, "Featured section must be visible and contain rotating cards"
+assert 'حالاتي المحفوظة' not in source, "Saved-status shortcut must not appear inside category browser"
 assert 'LaunchedEffect(page, selected, showFavorites) { homeListState.scrollToItem(0) }' in source, "Category scroll reset is missing"
 assert 'state = homeListState' in source, "Home must use one shared scrollable LazyColumn"
 assert 'dailyStatus != null' in source, "Daily status feature was not retained"
