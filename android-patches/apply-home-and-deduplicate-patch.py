@@ -81,14 +81,13 @@ daily_block = daily_block.replace(
 ).replace('Column(Modifier.fillMaxWidth().padding(16.dp))',
           'Column(Modifier.fillMaxWidth().padding(11.dp))')
 daily_item = "item {\n                            " + daily_block + "\n                        }\n"
-# The category title is independent of the category feed. Do not let its
-# conditional consume the LazyColumn through an else branch.
+# The category title and status feed must be independent conditions. A
+# chained else made every non-"all" category show only its heading.
 s, category_feed_fix_count = re.subn(
-    r'(if \(selected != "all" && !showFavorites\) \{.*?\})\s*else\s*if \(visible\.isEmpty\(\)\)',
-    r'\1\n                if (visible.isEmpty())',
+    r'\}\s*else\s*if \(visible\.isEmpty\(\)\)',
+    '}\\n                if (visible.isEmpty())',
     s,
     count=1,
-    flags=re.S,
 )
 if category_feed_fix_count != 1:
     raise SystemExit("Could not detach category header from the visible status feed")
