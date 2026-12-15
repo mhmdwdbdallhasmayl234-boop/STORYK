@@ -70,12 +70,50 @@ async function bootstrap(request: Request, env: Env): Promise<Response> {
   return response;
 }
 
-function authorized(request: Request, env: Env): boolean {
-  return Boolean(env.ADMIN_TOKEN) && request.headers.get("authorization") === `Bearer ${env.ADMIN_TOKEN}`;
+async function authorized(request: Request, env: Env): Promise<boolean> {
+  const supplied = request.headers.get("authorization") || "";
+  if (!env.ADMIN_TOKEN || supplied.length > 4096) return false;
+  const expected = `Bearer ${env.ADMIN_TOKEN}`;
+  const enc = new TextEncoder();
+  const [a, b] = await Promise.all([
+    crypto.subtle.digest("SHA-256", enc.encode(supplied)),
+    crypto.subtle.digest("SHA-256", enc.encode(expected)),
+  ]);
+  const x = new Uint8Array(a), y = new Uint8Array(b);
+  let diff = 0;
+  for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
+  return diff === 0;
 }
 
-async function readJson(request: Request): Promise<any | null> {
-  try { return await request.json(); } catch { return null; }
+async function readJson(request: Request, maxBytes = 64 * 1024): Promise<any | null> {
+  const length = Number(request.headers.get("content-length") || 0);
+  if (length > maxBytes) return null;
+  try {
+    const raw = await request.text();
+    if (new TextEncoder().encode(raw).byteLength > maxBytes) return null;
+    return JSON.parse(raw);
+  } catch { return null; }
+}
+
+// D1-backed fixed-window throttling: survives Worker isolate restarts.
+// Cloudflare supplies CF-Connecting-IP; clients cannot set this header themselves.
+async function rateLimited(request: Request, env: Env, route: string, limit: number): Promise<boolean> {
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
+  const ipKey = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
+  const now = Math.floor(Date.now() / 60000);
+  const key = route + ":" + ipKey;
+  const row = await env.DB.prepare(
+    "INSERT INTO api_rate_limits(bucket_key, window_start, hits) VALUES(?,?,1) " +
+    "ON CONFLICT(bucket_key) DO UPDATE SET " +
+    "hits=CASE WHEN api_rate_limits.window_start=excluded.window_start THEN api_rate_limits.hits+1 ELSE 1 END, " +
+    "window_start=excluded.window_start RETURNING hits"
+  ).bind(key, now).first<{hits:number}>();
+  return Number(row?.hits || 0) > limit;
+}
+
+function rateLimitResponse(): Response {
+  return json({ error: "rate_limited", retryAfterSeconds: 60 }, 429, { "retry-after": "60" });
 }
 
 
@@ -247,16 +285,24 @@ async function fcmToken(sa: any): Promise<string> {
   const j:any = await r.json(); if(!r.ok||!j.access_token) throw new Error("fcm_oauth_failed"); return j.access_token;
 }
 async function deviceRegister(request:Request,env:Env):Promise<Response>{
-  const d=await readJson(request); const token=typeof d?.token==="string"?d.token.trim():"";
-  if(token.length<30||token.length>4096)return json({error:"invalid_token"},400);
-  const segment=typeof d.segment==="string"?d.segment.slice(0,40):"all";
-  await env.DB.prepare("INSERT INTO device_tokens(token,segment,updated_at) VALUES(?,?,?) ON CONFLICT(token) DO UPDATE SET segment=excluded.segment,updated_at=excluded.updated_at").bind(token,segment,new Date().toISOString()).run();
+  if (await rateLimited(request, env, "device-register", 20)) return rateLimitResponse();
+  const d=await readJson(request, 8 * 1024);
+  const token=typeof d?.token==="string"?d.token.trim():"";
+  if(token.length<100||token.length>4096||!/^[A-Za-z0-9_:\-]+$/.test(token))return json({error:"invalid_token"},400);
+  // The app currently supports the global audience only; never let public clients
+  // create arbitrary segments that affect administrative notification targeting.
+  if (d.segment !== undefined && d.segment !== "all") return json({error:"invalid_segment"},400);
+  await env.DB.prepare("INSERT INTO device_tokens(token,segment,updated_at) VALUES(?, 'all', ?) ON CONFLICT(token) DO UPDATE SET segment='all',updated_at=excluded.updated_at").bind(token,new Date().toISOString()).run();
   return json({ok:true});
 }
 async function deviceUnregister(request:Request,env:Env):Promise<Response>{
-  const d=await readJson(request); const token=typeof d?.token==="string"?d.token.trim():"";
-  if(!token)return json({error:"invalid_token"},400);
-  await env.DB.prepare("DELETE FROM device_tokens WHERE token=?").bind(token).run(); return json({ok:true});
+  if (await rateLimited(request, env, "device-unregister", 20)) return rateLimitResponse();
+  const d=await readJson(request, 8 * 1024);
+  const token=typeof d?.token==="string"?d.token.trim():"";
+  if(token.length<100||token.length>4096||!/^[A-Za-z0-9_:\-]+$/.test(token))return json({error:"invalid_token"},400);
+  await env.DB.prepare("DELETE FROM device_tokens WHERE token=?").bind(token).run();
+  // Same response whether the token existed or not; do not expose registration state.
+  return json({ok:true});
 }
 async function sendPush(request:Request,env:Env):Promise<Response>{
   if(!authorized(request,env))return json({error:"unauthorized"},401);
@@ -308,7 +354,7 @@ export default {
         response = json({ error: "not_found" }, 404);
       }
     } catch (error) {
-      response = json({ error: "internal_error", message: error instanceof Error ? error.message : "unknown" }, 500);
+      response = json({ error: "internal_error" }, 500);
     }
     return withCors(response);
   },
