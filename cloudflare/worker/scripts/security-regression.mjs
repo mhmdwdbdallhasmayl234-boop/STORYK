@@ -5,8 +5,8 @@ const source = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8")
 const migration = readFileSync(new URL("../migrations/0003_api_rate_limits.sql", import.meta.url), "utf8");
 
 assert.match(source, /async function authorized\(/, "admin authorization must be asynchronous");
-assert.equal((source.match(/!\\s*\\(\\s*await\\s+authorized\\(request,\\s*env\\)\\s*\\)/g) || []).length, 5,
-  "all four admin routes must await authorization");
+assert.equal((source.match(/!\s*\(\s*await\s+authorized\(request,\s*env\)\s*\)/g) || []).length, 5,
+  "all five admin routes must await authorization");
 assert.match(source, /crypto\.subtle\.digest\("SHA-256"/, "admin token comparison must not use a plain string comparison");
 assert.match(source, /async function rateLimited\(/, "public device endpoints must be rate limited");
 assert.match(source, /device-register", 20/, "device registration limit missing");
