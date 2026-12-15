@@ -15,7 +15,11 @@ assert 'Text("مفضلة", color = Color(0xFFE34D68))' in source and 'Text("مش
 assert 'Text("⧉", color = Color(0xFF2EAD68)' in source, "Category status cards must expose green copy action"
 assert 'featuredLiked' in source and 'Text("نسخ", color = Color(0xFF2EAD68))' in source, "Featured cards must expose colored copy/favorite/share actions"
 assert 'الحالات المميزة' in source and '.take(12)' in source, "Featured section must be visible and contain rotating cards"
-assert 'حالاتي المحفوظة' not in source, "Saved-status shortcut must not appear inside category browser"
+category_start = source.find('} else if (page == "categories") {')
+category_end = source.find('} else if (page == "allstatuses") {', category_start)
+assert category_start >= 0 and category_end > category_start, "Categories page boundaries missing"
+assert 'حالاتي المحفوظة' not in source[category_start:category_end], "Saved-status shortcut must not appear inside category browser"
+assert 'حالاتك المفضلة' not in source[category_start:category_end], "Favorites heading must not appear inside category browser"
 assert 'LaunchedEffect(page, selected, showFavorites) { homeListState.scrollToItem(0) }' in source, "Category scroll reset is missing"
 assert 'state = homeListState' in source, "Home must use one shared scrollable LazyColumn"
 assert 'dailyStatus != null' in source, "Daily status feature was not retained"
