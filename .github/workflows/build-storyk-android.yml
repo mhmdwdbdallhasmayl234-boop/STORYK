@@ -24,6 +24,7 @@ on:
       - 'android-patches/apply-single-scroll-home-patch.py'
       - 'android-patches/apply-category-card-navigation-patch.py'
       - 'android-patches/fix-my-saved-statuses-patch.py'
+      - 'android-patches/fix-category-content-controls-patch.py'
       - 'android-patches/remove-launcher-star.py'
       - '.github/workflows/build-storyk-android.yml'
 
@@ -192,6 +193,9 @@ jobs:
 
       - name: Fix My Saved Statuses to show custom statuses, not favorites
         run: python3 android-patches/fix-my-saved-statuses-patch.py
+
+      - name: Fix category content and status card actions
+        run: python3 android-patches/fix-category-content-controls-patch.py
 
       - name: Verify all requested home and category fixes
         run: python3 android-patches/verify-requested-fixes.py
