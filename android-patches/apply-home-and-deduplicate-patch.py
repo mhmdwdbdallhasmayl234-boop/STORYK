@@ -5,7 +5,8 @@ import re
 kotlin = Path("storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt")
 s = kotlin.read_text(encoding="utf-8")
 
-# Fix the category feed: the category header must not own the feed's else branch.
+# The final-completion patch may already have detached this branch. Remove it
+# only when it is still a standalone else between the category header and feed.
 header_marker = 'if (selected != "all" && !showFavorites) { Row('
 header_pos = s.find(header_marker)
 if header_pos < 0:
@@ -14,12 +15,16 @@ visible_pos = s.find("if (visible.isEmpty())", header_pos)
 if visible_pos < 0:
     raise SystemExit("Visible-status feed condition not found after category header")
 region = s[header_pos:visible_pos]
-region_fixed, removed = re.subn(r"(?m)^[ \t]*else[ \t]*\r?\n", "", region, count=1)
-if removed != 1:
-    raise SystemExit("Expected the incorrect standalone else between category header and feed")
-s = s[:header_pos] + region_fixed + s[visible_pos:]
-if re.search(r"(?m)^[ \t]*else[ \t]*$", s[header_pos:header_pos + len(region_fixed)]):
-    raise SystemExit("Category header still contains an else branch")
+standalone_else = re.search(r"(?m)^[ \t]*else[ \t]*$", region)
+if standalone_else:
+    region = region[:standalone_else.start()] + region[standalone_else.end():]
+    s = s[:header_pos] + region + s[visible_pos:]
+# Whether it was already fixed or fixed here, ensure there is no standalone
+# else connecting the category heading to the visible-status condition.
+if re.search(r"(?m)^[ \t]*else[ \t]*$", region):
+    raise SystemExit("Category header remains chained to the status feed")
+if "if (visible.isEmpty())" not in s[header_pos:]:
+    raise SystemExit("Status feed condition was lost during category repair")
 
 # Keep the version shown in Settings synchronized with the release configuration.
 s, label_count = re.subn(r'الإصدار [0-9]+\.[0-9]+\.[0-9]+ · STORYK Android',
@@ -73,5 +78,5 @@ friday_keys = [canonical(x.get("text", "")) for x in clean if x.get("cat") == "f
 if len(friday_keys) != len(set(friday_keys)):
     raise SystemExit("Friday statuses still contain duplicates")
 
-print(f"PASS: category feed detached from header; removed {removed_duplicates} duplicate statuses.")
+print(f"PASS: category feed independent; removed {removed_duplicates} duplicate statuses.")
 print(f"PASS: Android release version is 1.0.7 (versionCode 8); Friday statuses unique: {len(friday_keys)}.")
