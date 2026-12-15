@@ -81,24 +81,23 @@ daily_block = daily_block.replace(
 ).replace('Column(Modifier.fillMaxWidth().padding(16.dp))',
           'Column(Modifier.fillMaxWidth().padding(11.dp))')
 daily_item = "item {\n                            " + daily_block + "\n                        }\n"
-# The category title and the status feed must be separate conditions.
-# Remove only the "else" located between the category header and the empty/feed
-# branch. This avoids brittle whitespace-dependent matching.
+# The category title and status feed are independent. Remove the standalone
+# Kotlin "else" branch between them, not any nested inline conditional.
 header_pos = s.find('if (selected != "all" && !showFavorites)')
 empty_pos = s.find('if (visible.isEmpty())', header_pos)
 if header_pos < 0 or empty_pos < 0:
     raise SystemExit("Category header or status feed condition was not found")
-else_pos = s.rfind("else", header_pos, empty_pos)
-if else_pos < 0:
-    raise SystemExit("Could not locate the chained else before the category feed")
-before_else = s[else_pos - 1] if else_pos > 0 else "\\n"
-after_else = s[else_pos + 4] if else_pos + 4 < len(s) else "\\n"
-if not before_else.isspace() or not after_else.isspace():
-    raise SystemExit("Refusing to remove an else token that is not a standalone branch")
-s = s[:else_pos] + s[else_pos + 4:]
+region = s[header_pos:empty_pos]
+standalone_else = list(re.finditer(r'(?m)^[ \\t]*else[ \\t]*$', region))
+if not standalone_else:
+    raise SystemExit("Standalone category-header else branch was not found")
+branch = standalone_else[-1]
+remove_start = header_pos + branch.start()
+remove_end = header_pos + branch.end()
+s = s[:remove_start] + s[remove_end:]
 header_pos = s.find('if (selected != "all" && !showFavorites)')
 empty_pos = s.find('if (visible.isEmpty())', header_pos)
-if "else" in s[header_pos:empty_pos]:
+if re.search(r'(?m)^[ \\t]*else[ \\t]*$', s[header_pos:empty_pos]):
     raise SystemExit("Category feed remains chained to the category header")
 
 
