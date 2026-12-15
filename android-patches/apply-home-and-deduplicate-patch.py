@@ -9,14 +9,14 @@ s = kotlin.read_text(encoding="utf-8")
 version_label = 'Text("الإصدار 1.0.0 · STORYK Android"'
 if version_label not in s:
     raise SystemExit("Expected STORYK settings version label was not found")
-s = s.replace(version_label, 'Text("الإصدار 1.0.6 · STORYK Android"', 1)
+s = s.replace(version_label, 'Text("الإصدار 1.0.7 · STORYK Android"', 1)
 
 gradle = Path("storyk_native/app/build.gradle.kts")
 g = gradle.read_text(encoding="utf-8")
 if 'versionCode = 6' not in g or 'versionName = "1.0.5"' not in g:
     raise SystemExit("Unexpected Android version values; refusing to overwrite")
-g = g.replace('versionCode = 6', 'versionCode = 7', 1)
-g = g.replace('versionName = "1.0.5"', 'versionName = "1.0.6"', 1)
+g = g.replace('versionCode = 6', 'versionCode = 8', 1)
+g = g.replace('versionName = "1.0.5"', 'versionName = "1.0.7"', 1)
 gradle.write_text(g, encoding="utf-8")
 
 def take_block(source, marker, label):
@@ -81,8 +81,18 @@ daily_block = daily_block.replace(
 ).replace('Column(Modifier.fillMaxWidth().padding(16.dp))',
           'Column(Modifier.fillMaxWidth().padding(11.dp))')
 daily_item = "item {\n                            " + daily_block + "\n                        }\n"
-s = re.sub(r'\n\s*else\s*\n\s*if \(visible\.isEmpty\(\)\)',
-           '\n                if (visible.isEmpty())', s, count=1)
+# The category title is independent of the category feed. Do not let its
+# conditional consume the LazyColumn through an else branch.
+s, category_feed_fix_count = re.subn(
+    r'(if \(selected != "all" && !showFavorites\) \{.*?\})\s*else\s*if \(visible\.isEmpty\(\)\)',
+    r'\1\n                if (visible.isEmpty())',
+    s,
+    count=1,
+    flags=re.S,
+)
+if category_feed_fix_count != 1:
+    raise SystemExit("Could not detach category header from the visible status feed")
+
 
 # Keep only one featured heading, below the full-width library shortcut.
 s = s.replace(
@@ -122,6 +132,12 @@ s = s.replace(
     'Card(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().clickable { selectedStatus = status }',
     1
 )
+# Guard against the regression where selecting a category displayed only its
+# title and hid the status LazyColumn.
+header_pos = s.find('if (selected != "all" && !showFavorites)')
+empty_pos = s.find('if (visible.isEmpty()) Box', header_pos)
+if header_pos < 0 or empty_pos < 0 or "else" in s[header_pos:empty_pos]:
+    raise SystemExit("Category feed is still incorrectly chained to the category header")
 kotlin.write_text(s, encoding="utf-8")
 
 # Deduplicate exact repeated statuses within each category; retain first copy.
