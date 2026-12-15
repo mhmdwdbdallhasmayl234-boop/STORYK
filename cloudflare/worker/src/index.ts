@@ -140,7 +140,7 @@ function safeUiConfig(raw?: string): Record<string, unknown> {
   } catch { return { ...DEFAULT_UI_CONFIG }; }
 }
 async function saveUiConfig(request: Request, env: Env): Promise<Response> {
-  if (!authorized(request, env)) return json({ error: "unauthorized" }, 401);
+  if (!(await authorized(request, env))) return json({ error: "unauthorized" }, 401);
   const data = await readJson(request);
   if (!data || typeof data !== "object" || Array.isArray(data)) return json({ error: "invalid_ui_config" }, 400);
   const keys = Object.keys(data);
@@ -164,7 +164,7 @@ async function saveUiConfig(request: Request, env: Env): Promise<Response> {
 }
 
 async function startImport(request: Request, env: Env): Promise<Response> {
-  if (!authorized(request, env)) return json({ error: "unauthorized" }, 401);
+  if (!(await authorized(request, env))) return json({ error: "unauthorized" }, 401);
   const data = await readJson(request);
   if (!data || !data.version || !data.counts) return json({ error: "invalid_import_manifest" }, 400);
   const counts = data.counts;
@@ -182,7 +182,7 @@ async function startImport(request: Request, env: Env): Promise<Response> {
 }
 
 async function importChunk(request: Request, env: Env): Promise<Response> {
-  if (!authorized(request, env)) return json({ error: "unauthorized" }, 401);
+  if (!(await authorized(request, env))) return json({ error: "unauthorized" }, 401);
   const data = await readJson(request);
   const allowed = ["categories", "statuses", "photoStatuses"];
   if (!data || !data.version || !allowed.includes(data.kind) || !Array.isArray(data.items) || data.items.length > 100) {
@@ -206,7 +206,7 @@ async function importChunk(request: Request, env: Env): Promise<Response> {
 }
 
 async function commitImport(request: Request, env: Env): Promise<Response> {
-  if (!authorized(request, env)) return json({ error: "unauthorized" }, 401);
+  if (!(await authorized(request, env))) return json({ error: "unauthorized" }, 401);
   const data = await readJson(request);
   const staging = await env.DB.prepare("SELECT value FROM app_meta WHERE key='staging_version'").first<{value:string}>();
   if (!data?.version || !staging || staging.value !== String(data.version)) return json({ error: "staging_version_mismatch" }, 409);
