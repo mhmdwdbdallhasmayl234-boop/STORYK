@@ -122,26 +122,31 @@ s = s.replace(anchor, home, 1)
 # Remove the old shortcut from the secondary/category list. The new home list
 # above is the sole place where this shortcut is rendered.
 marker = 'if (!showFavorites && selected == "all") {'
-if s.count(marker) != 1:
-    raise SystemExit(f"Expected one legacy all-statuses shortcut block, found {s.count(marker)}")
-start = s.find(marker)
-depth = 0
-end = -1
-for i in range(s.find("{", start), len(s)):
-    if s[i] == "{":
-        depth += 1
-    elif s[i] == "}":
-        depth -= 1
-        if depth == 0:
-            end = i + 1
-            break
-if end < 0:
-    raise SystemExit("Could not isolate legacy all-statuses shortcut")
-line_start = s.rfind("\\n", 0, start) + 1
-line_end = s.find("\\n", end)
-if line_end < 0:
-    line_end = end
-s = s[:line_start] + s[line_end + (1 if line_end < len(s) else 0):]
+removed = 0
+while marker in s:
+    start = s.find(marker)
+    brace = s.find("{", start)
+    depth = 0
+    end = -1
+    for i in range(brace, len(s)):
+        if s[i] == "{":
+            depth += 1
+        elif s[i] == "}":
+            depth -= 1
+            if depth == 0:
+                end = i + 1
+                break
+    if end < 0:
+        raise SystemExit("Could not isolate legacy all-statuses shortcut")
+    line_start = s.rfind("\\n", 0, start) + 1
+    line_end = s.find("\\n", end)
+    if line_end < 0:
+        line_end = end
+    s = s[:line_start] + s[line_end + (1 if line_end < len(s) else 0):]
+    removed += 1
+if removed == 0:
+    raise SystemExit("No legacy all-statuses shortcut block was found")
+print(f"Removed {removed} legacy all-statuses shortcut blocks; the new home has the sole library button.")
 
 # The home no longer renders the horizontal category carousel.
 if 'LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)' not in s:
