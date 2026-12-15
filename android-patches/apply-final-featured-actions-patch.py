@@ -4,7 +4,7 @@ p = Path("storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt")
 s = p.read_text(encoding="utf-8")
 
 # Restore the featured section title on the home screen, immediately before its feed.
-anchor = "val featuredPool = statuses.asSequence()"
+anchor = 'items(statuses.filter { it.cat != "mine" }.take(6), key = { "featured-${it.id}" }) { featured ->'
 if s.count(anchor) != 1:
     raise SystemExit(f"Expected one home featured feed, found {s.count(anchor)}")
 title = '''item {
@@ -18,7 +18,7 @@ title = '''item {
                             )
                         }
                         '''
-s = s.replace(anchor, title + anchor.replace('.take(6)', '.take(12)'), 1)
+s = s.replace(anchor, title + anchor.replace(".take(6)", ".take(12)"), 1)
 
 # Remove the saved-status shortcut card from the Categories page; it belongs outside category feeds.
 marker = 'Text("حالاتي المحفوظة"'
