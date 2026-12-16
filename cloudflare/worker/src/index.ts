@@ -321,10 +321,10 @@ async function importChunk(request: Request, env: Env): Promise<Response> {
     return json({ error: "invalid_chunk" }, 400);
   }
   const lockNow = Date.now();
-  const lock = await env.DB.prepare("undefined").first<{version:string;lease_until:number;lock_token:string}>();
+  const lock = await env.DB.prepare("SELECT version, lease_until, lock_token FROM import_locks WHERE lock_id=1").first<{version:string;lease_until:number;lock_token:string}>();
   if (!lock || lock.version !== version || lock.lock_token !== lockToken || lock.lease_until < lockNow) return json({ error: "import_lock_expired" }, 409);
-  const renewed = await env.DB.prepare("undefined")
-    .bind(lockNow + 15 * 60 * 1000, version, lockNow).first<{version:string}>();
+  const renewed = await env.DB.prepare("UPDATE import_locks SET lease_until=? WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=? RETURNING version")
+    .bind(lockNow + 15 * 60 * 1000, version, lockToken, lockNow).first<{version:string}>();
   if (!renewed) return json({ error: "import_lock_expired" }, 409);
   const staging = await env.DB.prepare("SELECT value FROM app_meta WHERE key='staging_version'").first<{value:string}>();
   if (!staging || staging.value !== version) return json({ error: "staging_version_mismatch" }, 409);
@@ -356,8 +356,8 @@ async function importChunk(request: Request, env: Env): Promise<Response> {
   }
   for (let i = 0; i < statements.length; i += 40) await env.DB.batch(statements.slice(i, i + 40));
   const stillOwnsLease = await env.DB.prepare(
-    "SELECT 1 AS owned FROM import_locks WHERE lock_id=1 AND version=? AND lease_until>=?"
-  ).bind(version, Date.now()).first<{owned:number}>();
+    "SELECT 1 AS owned FROM import_locks WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=?"
+  ).bind(version, lockToken, Date.now()).first<{owned:number}>();
   if (!stillOwnsLease) return json({ error: "import_lock_expired" }, 409);
   return json({ ok: true, kind: data.kind, received: data.items.length });
 }
@@ -368,10 +368,10 @@ async function commitImport(request: Request, env: Env): Promise<Response> {
   const importVersion = String(data?.version || "");
   const lockToken = typeof data?.lockToken === "string" ? data.lockToken : "";
   const lockNow = Date.now();
-  const lock = await env.DB.prepare("undefined").first<{version:string;lease_until:number;lock_token:string}>();
+  const lock = await env.DB.prepare("SELECT version, lease_until, lock_token FROM import_locks WHERE lock_id=1").first<{version:string;lease_until:number;lock_token:string}>();
   if (!importVersion || !lockToken || !lock || lock.version !== importVersion || lock.lock_token !== lockToken || lock.lease_until < lockNow) return json({ error: "import_lock_expired" }, 409);
-  const renewed = await env.DB.prepare("UPDATE import_locks SET lease_until=? WHERE lock_id=1 AND version=? AND lease_until>=? RETURNING version")
-    .bind(lockNow + 15 * 60 * 1000, importVersion, lockNow).first<{version:string}>();
+  const renewed = await env.DB.prepare("UPDATE import_locks SET lease_until=? WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=? RETURNING version")
+    .bind(lockNow + 15 * 60 * 1000, importVersion, lockToken, lockNow).first<{version:string}>();
   if (!renewed) return json({ error: "import_lock_expired" }, 409);
   const staging = await env.DB.prepare("SELECT value FROM app_meta WHERE key='staging_version'").first<{value:string}>();
   if (!staging || staging.value !== importVersion) return json({ error: "staging_version_mismatch" }, 409);
@@ -403,11 +403,11 @@ async function commitImport(request: Request, env: Env): Promise<Response> {
   // Publish only while this import still owns the live lease.
   const publishNow = Date.now();
   await env.DB.batch([
-    env.DB.prepare("UPDATE app_meta SET value=? WHERE key='active_version' AND EXISTS (SELECT 1 FROM import_locks WHERE lock_id=1 AND undefined").bind(importVersion, importVersion, lockToken, publishNow),
-    env.DB.prepare("UPDATE app_meta SET value=? WHERE key='updated_at' AND EXISTS (SELECT 1 FROM import_locks WHERE lock_id=1 AND undefined").bind(updatedAt, importVersion, publishNow),
-    env.DB.prepare("DELETE FROM content_items WHERE version <> ? AND EXISTS (SELECT 1 FROM import_locks WHERE lock_id=1 AND undefined").bind(importVersion, importVersion, lockToken, publishNow),
-    env.DB.prepare("DELETE FROM app_meta WHERE key LIKE 'staging_%' AND EXISTS (SELECT 1 FROM import_locks WHERE lock_id=1 AND undefined").bind(importVersion, importVersion, lockToken, publishNow),
-    env.DB.prepare("undefined").bind(importVersion),
+    env.DB.prepare("UPDATE app_meta SET value=? WHERE key='active_version' AND EXISTS (SELECT 1 FROM import_locks WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=?)").bind(importVersion, importVersion, lockToken, publishNow),
+    env.DB.prepare("UPDATE app_meta SET value=? WHERE key='updated_at' AND EXISTS (SELECT 1 FROM import_locks WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=?)").bind(updatedAt, importVersion, lockToken, publishNow),
+    env.DB.prepare("DELETE FROM content_items WHERE version <> ? AND EXISTS (SELECT 1 FROM import_locks WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=?)").bind(importVersion, importVersion, lockToken, publishNow),
+    env.DB.prepare("DELETE FROM app_meta WHERE key LIKE 'staging_%' AND EXISTS (SELECT 1 FROM import_locks WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=?)").bind(importVersion, lockToken, publishNow),
+    env.DB.prepare("DELETE FROM import_locks WHERE lock_id=1 AND version=? AND lock_token=?").bind(importVersion, lockToken),
   ]);
   const published = await env.DB.prepare("SELECT value FROM app_meta WHERE key='active_version'").first<{value:string}>();
   if (published?.value !== importVersion) return json({ error: "import_lock_lost_before_publish" }, 409);
