@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 const source = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
 const migration = readFileSync(new URL("../migrations/0003_api_rate_limits.sql", import.meta.url), "utf8");
+const wrangler = readFileSync(new URL("../wrangler.toml.example", import.meta.url), "utf8");
 
 assert.match(source, /async function authorized\(/, "admin authorization must be asynchronous");
 assert.equal((source.match(/!\s*\(\s*await\s+authorized\(request,\s*env\)\s*\)/g) || []).length, 5,
@@ -25,5 +26,16 @@ assert.match(source, /DELETE FROM api_rate_limits WHERE window_start < \?/, "sta
 assert.match(source, /AbortSignal\.timeout\(10000\)/, "OAuth request timeout missing");
 assert.match(source, /AbortSignal\.timeout\(15000\)/, "FCM send timeout missing");
 assert.match(source, /invalid_segment/, "admin push segment must be constrained");
+
+assert.match(source, /https:\\/\\/firebaseappcheck\\.googleapis\\.com\\/v1\\/jwks/, "Firebase App Check JWKS endpoint missing");
+assert.match(source, /crypto\.subtle\.verify\(/, "App Check JWT signature must be cryptographically verified");
+assert.match(source, /claims\.iss/, "App Check issuer must be checked");
+assert.match(source, /claims\.sub !== appId/, "App Check app ID must be pinned");
+assert.match(source, /projects\\/\$\{projectNumber\}/, "App Check audience must be pinned to the Firebase project");
+assert.equal((source.match(/appCheckAllowed\(request, env\)/g) || []).length, 2, "both device endpoints must enforce App Check rollout policy");
+assert.match(wrangler, /FIREBASE_PROJECT_NUMBER = "822881907977"/, "Firebase project number configuration missing");
+assert.match(wrangler, /FIREBASE_APP_ID = "1:822881907977:android:c2dc06f5a6e98f107b8fd8"/, "Firebase Android app ID configuration missing");
+assert.match(wrangler, /APP_CHECK_ENFORCED = "false"/, "App Check must remain in compatibility mode until the new APK is distributed");
+
 
 console.log("STORYK security regression checks passed.");
