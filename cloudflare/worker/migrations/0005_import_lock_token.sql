@@ -1,0 +1,1 @@
+ALTER TABLE import_locks ADD COLUMN lock_token TEXT NOT NULL DEFAULT '';

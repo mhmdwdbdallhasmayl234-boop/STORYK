@@ -43,14 +43,16 @@ const counts = {
   statuses: data.statuses.length,
   photoStatuses: data.photoStatuses.length,
 };
-await post("/api/v1/admin/import/start", { version, counts });
+const started = await post("/api/v1/admin/import/start", { version, counts });
+const lockToken = started.lockToken;
+if (typeof lockToken !== "string" || !lockToken) throw new Error("Import lock token missing; refusing to continue.");
 for (const kind of ["categories", "statuses", "photoStatuses"]) {
   const items = data[kind];
   for (let offset = 0; offset < items.length; offset += 80) {
     await post("/api/v1/admin/import/chunk", {
-      version, kind, offset, items: items.slice(offset, offset + 80),
+      version, lockToken, kind, offset, items: items.slice(offset, offset + 80),
     });
   }
 }
-const result = await post("/api/v1/admin/import/commit", { version });
+const result = await post("/api/v1/admin/import/commit", { version, lockToken });
 console.log(JSON.stringify({ ...result, counts }, null, 2));

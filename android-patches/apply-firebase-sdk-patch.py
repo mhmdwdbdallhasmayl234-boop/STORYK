@@ -17,12 +17,22 @@ try:
 except Exception as exc:
     raise SystemExit("GOOGLE_SERVICES_JSON is not valid JSON") from exc
 
-package_names = [
-    client.get("client_info", {}).get("android_client_info", {}).get("package_name")
-    for client in cfg.get("client", [])
+# Bind the injected Firebase configuration to the exact production project
+# and Android app expected by the Worker App Check verifier.
+project_info = cfg.get("project_info", {})
+if project_info.get("project_number") != "822881907977":
+    raise SystemExit("Firebase config project number does not match STORYK")
+matching_clients = [
+    client for client in cfg.get("client", [])
+    if client.get("client_info", {}).get("android_client_info", {}).get("package_name") == "com.storyk.app"
 ]
-if "com.storyk.app" not in package_names:
+if not matching_clients:
     raise SystemExit("Firebase config does not contain Android package com.storyk.app")
+if not any(
+    client.get("client_info", {}).get("mobilesdk_app_id") == "1:822881907977:android:c2dc06f5a6e98f107b8fd8"
+    for client in matching_clients
+):
+    raise SystemExit("Firebase Android app ID does not match the STORYK App Check configuration")
 config_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
 
 root = root_gradle.read_text(encoding="utf-8")
@@ -34,6 +44,28 @@ if "com.google.gms.google-services" not in root:
 root_gradle.write_text(root, encoding="utf-8")
 
 app = app_gradle.read_text(encoding="utf-8")
+
+# Align Java and Kotlin bytecode targets. The native project previously
+# compiled Java to 1.8 while Kotlin used 17, which Gradle correctly rejects.
+android_open = "android {"
+if android_open not in app:
+    raise SystemExit("Could not locate Android configuration block for JVM target alignment")
+if "sourceCompatibility = JavaVersion.VERSION_17" not in app:
+    app = app.replace(android_open, android_open + """
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+""", 1)
+if 'jvmTarget = "17"' not in app:
+    if "kotlinOptions {" in app:
+        app = app.replace("kotlinOptions {", 'kotlinOptions {\n        jvmTarget = "17"', 1)
+    elif "kotlin {" in app:
+        app = app.replace("kotlin {", 'kotlin {\n    compilerOptions {\n        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)\n    }', 1)
+    else:
+        # Kotlin Android plugin in this project supports the legacy DSL.
+        # Place kotlinOptions in the android block so Java/Kotlin targets match.
+        app = app.replace(android_open, android_open + '\n    kotlinOptions { jvmTarget = "17" }', 1)
 if 'id("com.google.gms.google-services")' not in app:
     marker = '    id("org.jetbrains.kotlin.plugin.compose")'
     if marker not in app:

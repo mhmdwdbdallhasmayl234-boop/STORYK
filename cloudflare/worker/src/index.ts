@@ -2,6 +2,9 @@ export interface Env {
   DB: D1Database;
   ADMIN_TOKEN: string;
   FCM_SERVICE_ACCOUNT_JSON?: string;
+  FIREBASE_PROJECT_NUMBER?: string;
+  FIREBASE_APP_ID?: string;
+  APP_CHECK_ENFORCED?: string;
 }
 
 const json = (value: unknown, status = 200, headers: HeadersInit = {}) =>
@@ -13,7 +16,7 @@ const json = (value: unknown, status = 200, headers: HeadersInit = {}) =>
 const corsHeaders = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, POST, OPTIONS",
-  "access-control-allow-headers": "content-type, authorization, if-none-match",
+  "access-control-allow-headers": "content-type, authorization, if-none-match, x-firebase-appcheck",
   "access-control-max-age": "86400",
 };
 
@@ -70,13 +73,154 @@ async function bootstrap(request: Request, env: Env): Promise<Response> {
   return response;
 }
 
-function authorized(request: Request, env: Env): boolean {
-  return Boolean(env.ADMIN_TOKEN) && request.headers.get("authorization") === `Bearer ${env.ADMIN_TOKEN}`;
+async function authorized(request: Request, env: Env): Promise<boolean> {
+  const supplied = request.headers.get("authorization") || "";
+  if (!env.ADMIN_TOKEN || supplied.length > 4096) return false;
+  const expected = `Bearer ${env.ADMIN_TOKEN}`;
+  const enc = new TextEncoder();
+  const [a, b] = await Promise.all([
+    crypto.subtle.digest("SHA-256", enc.encode(supplied)),
+    crypto.subtle.digest("SHA-256", enc.encode(expected)),
+  ]);
+  const x = new Uint8Array(a), y = new Uint8Array(b);
+  let diff = 0;
+  for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
+  const valid = diff === 0;
+  // Throttle failed admin-token guesses without limiting legitimate bulk imports.
+  if (!valid) {
+    try {
+      if (await rateLimited(request, env, "admin-auth-fail", 10)) return false;
+    } catch {
+      // Authentication still fails closed if the limiter's storage is unavailable.
+      return false;
+    }
+  }
+  return valid;
 }
 
-async function readJson(request: Request): Promise<any | null> {
-  try { return await request.json(); } catch { return null; }
+async function readJson(request: Request, maxBytes = 512 * 1024): Promise<any | null> {
+  const contentLength = request.headers.get("content-length");
+  if (contentLength !== null && (!/^\d+$/.test(contentLength) || Number(contentLength) > maxBytes)) return null;
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes));
+  } catch {
+    try { await reader.cancel(); } catch {}
+    return null;
+  }
 }
+
+// D1-backed fixed-window throttling: survives Worker isolate restarts.
+// Cloudflare supplies CF-Connecting-IP; clients cannot set this header themselves.
+async function rateLimited(request: Request, env: Env, route: string, limit: number): Promise<boolean> {
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
+  const ipKey = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
+  const now = Math.floor(Date.now() / 60000);
+  const key = route + ":" + ipKey;
+  const row = await env.DB.prepare(
+    "INSERT INTO api_rate_limits(bucket_key, window_start, hits) VALUES(?,?,1) " +
+    "ON CONFLICT(bucket_key) DO UPDATE SET " +
+    "hits=CASE WHEN api_rate_limits.window_start=excluded.window_start THEN api_rate_limits.hits+1 ELSE 1 END, " +
+    "window_start=excluded.window_start RETURNING hits"
+  ).bind(key, now).first<{hits:number}>();
+  return Number(row?.hits || 0) > limit;
+}
+
+function rateLimitResponse(): Response {
+  return json({ error: "rate_limited", retryAfterSeconds: 60 }, 429, { "retry-after": "60" });
+}
+type AppCheckJwk = JsonWebKey & { kid?: string; alg?: string; use?: string };
+let appCheckJwksCache: { keys: AppCheckJwk[]; expiresAt: number } | null = null;
+
+function base64UrlBytes(value: string): Uint8Array {
+  if (!/^[A-Za-z0-9_-]+$/.test(value)) throw new Error("invalid_base64url");
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const binary = atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+
+async function appCheckJwks(forceRefresh = false): Promise<AppCheckJwk[]> {
+  if (!forceRefresh && appCheckJwksCache && appCheckJwksCache.expiresAt > Date.now()) {
+    return appCheckJwksCache.keys;
+  }
+  const response = await fetch("https://firebaseappcheck.googleapis.com/v1/jwks", {
+    headers: { accept: "application/json" },
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!response.ok) throw new Error("app_check_jwks_unavailable");
+  const data = await response.json() as { keys?: AppCheckJwk[] };
+  if (!Array.isArray(data.keys) || data.keys.length === 0) throw new Error("app_check_jwks_invalid");
+  const cacheControl = response.headers.get("cache-control") || "";
+  const maxAge = Number(cacheControl.match(/max-age=(\d+)/i)?.[1] || 21600);
+  const ttlSeconds = Math.min(Math.max(Number.isFinite(maxAge) ? maxAge : 21600, 300), 21600);
+  appCheckJwksCache = { keys: data.keys, expiresAt: Date.now() + ttlSeconds * 1000 };
+  return data.keys;
+}
+
+async function verifyAppCheckToken(token: string, env: Env): Promise<boolean> {
+  try {
+    const projectNumber = env.FIREBASE_PROJECT_NUMBER || "";
+    const appId = env.FIREBASE_APP_ID || "";
+    if (!projectNumber || !appId || token.length > 8192) return false;
+    const parts = token.split(".");
+    if (parts.length !== 3) return false;
+    const header = JSON.parse(new TextDecoder().decode(base64UrlBytes(parts[0]))) as Record<string, unknown>;
+    const claims = JSON.parse(new TextDecoder().decode(base64UrlBytes(parts[1]))) as Record<string, unknown>;
+    if (header.alg !== "RS256" || header.typ !== "JWT" || typeof header.kid !== "string") return false;
+    const now = Math.floor(Date.now() / 1000);
+    const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+    if (claims.iss !== `https://firebaseappcheck.googleapis.com/${projectNumber}` ||
+        !audiences.includes(`projects/${projectNumber}`) ||
+        claims.sub !== appId ||
+        typeof claims.exp !== "number" || !Number.isFinite(claims.exp) || claims.exp <= now ||
+        typeof claims.iat !== "number" || !Number.isFinite(claims.iat) || claims.iat > now + 60 ||
+        claims.iat < now - 2 * 60 * 60 || claims.exp <= claims.iat || claims.exp - claims.iat > 60 * 60) {
+      return false;
+    }
+    let keys = await appCheckJwks();
+    let jwk = keys.find((key) => key.kid === header.kid && key.kty === "RSA" && (!key.alg || key.alg === "RS256") && (!key.use || key.use === "sig"));
+    if (!jwk) {
+      keys = await appCheckJwks(true);
+      jwk = keys.find((key) => key.kid === header.kid && key.kty === "RSA" && (!key.alg || key.alg === "RS256") && (!key.use || key.use === "sig"));
+    }
+    if (!jwk) return false;
+    const publicKey = await crypto.subtle.importKey(
+      "jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]
+    );
+    return await crypto.subtle.verify(
+      "RSASSA-PKCS1-v1_5", publicKey, base64UrlBytes(parts[2]),
+      new TextEncoder().encode(parts[0] + "." + parts[1])
+    );
+  } catch {
+    return false;
+  }
+}
+
+// During rollout, old installed versions may omit the attestation header.
+// Once the new APK is distributed, set APP_CHECK_ENFORCED=true to reject them.
+async function appCheckAllowed(request: Request, env: Env): Promise<boolean> {
+  const token = request.headers.get("X-Firebase-AppCheck");
+  if (!token) return env.APP_CHECK_ENFORCED !== "true";
+  return verifyAppCheckToken(token, env);
+}
+
 
 
 const DEFAULT_UI_CONFIG = {
@@ -102,7 +246,7 @@ function safeUiConfig(raw?: string): Record<string, unknown> {
   } catch { return { ...DEFAULT_UI_CONFIG }; }
 }
 async function saveUiConfig(request: Request, env: Env): Promise<Response> {
-  if (!authorized(request, env)) return json({ error: "unauthorized" }, 401);
+  if (!(await authorized(request, env))) return json({ error: "unauthorized" }, 401);
   const data = await readJson(request);
   if (!data || typeof data !== "object" || Array.isArray(data)) return json({ error: "invalid_ui_config" }, 400);
   const keys = Object.keys(data);
@@ -126,52 +270,115 @@ async function saveUiConfig(request: Request, env: Env): Promise<Response> {
 }
 
 async function startImport(request: Request, env: Env): Promise<Response> {
-  if (!authorized(request, env)) return json({ error: "unauthorized" }, 401);
-  const data = await readJson(request);
-  if (!data || !data.version || !data.counts) return json({ error: "invalid_import_manifest" }, 400);
-  const counts = data.counts;
-  for (const key of ["categories", "statuses", "photoStatuses"]) {
-    if (!Number.isInteger(counts[key]) || counts[key] < 0) return json({ error: "invalid_counts" }, 400);
+  if (!(await authorized(request, env))) return json({ error: "unauthorized" }, 401);
+  const data = await readJson(request, 8 * 1024);
+  const version = data?.version;
+  const counts = data?.counts;
+  if (typeof version !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(version) ||
+      !counts || typeof counts !== "object" || Array.isArray(counts)) {
+    return json({ error: "invalid_import_manifest" }, 400);
   }
+  const limits: Record<string, number> = { categories: 100, statuses: 50000, photoStatuses: 10000 };
+  for (const key of Object.keys(limits)) {
+    if (!Number.isSafeInteger(counts[key]) || counts[key] < (key === "categories" || key === "statuses" ? 1 : 0) ||
+        counts[key] > limits[key]) return json({ error: "invalid_counts" }, 400);
+  }
+  const total = counts.categories + counts.statuses + counts.photoStatuses;
+  if (!Number.isSafeInteger(total) || total > 60000) return json({ error: "invalid_counts" }, 400);
+  // Never stage over the active snapshot: startImport deletes rows for its version.
+  // Reusing active_version here would erase live content before the replacement is ready.
+  const active = await env.DB.prepare("SELECT value FROM app_meta WHERE key='active_version'").first<{value:string}>();
+  if (active?.value === version) return json({ error: "version_already_active" }, 409);
+  // Serialize imports because all import requests share one staging manifest.
+  const lockNow = Date.now();
+  const lockToken = crypto.randomUUID();
+  const acquired = await env.DB.prepare(
+    "INSERT INTO import_locks(lock_id,version,lease_until,lock_token) VALUES(1,?,?,?) " +
+    "ON CONFLICT(lock_id) DO UPDATE SET version=excluded.version, lease_until=excluded.lease_until, lock_token=excluded.lock_token " +
+    "WHERE import_locks.lease_until < ? RETURNING lock_token"
+  ).bind(version, lockNow + 15 * 60 * 1000, lockToken, lockNow).first<{lock_token:string}>();
+  if (!acquired) return json({ error: "another_import_in_progress" }, 409);
+  const stagingNow = Date.now();
   await env.DB.batch([
-    env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) VALUES ('staging_version', ?)").bind(String(data.version)),
-    env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) VALUES ('staging_categories', ?)").bind(String(counts.categories)),
-    env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) VALUES ('staging_statuses', ?)").bind(String(counts.statuses)),
-    env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) VALUES ('staging_photoStatuses', ?)").bind(String(counts.photoStatuses)),
-    env.DB.prepare("DELETE FROM content_items WHERE version = ?").bind(String(data.version)),
+    env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) SELECT 'staging_version',? WHERE EXISTS (SELECT 1 FROM import_locks WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=?)").bind(version, version, lockToken, stagingNow),
+    env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) SELECT 'staging_categories',? WHERE EXISTS (SELECT 1 FROM import_locks WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=?)").bind(String(counts.categories), version, lockToken, stagingNow),
+    env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) SELECT 'staging_statuses',? WHERE EXISTS (SELECT 1 FROM import_locks WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=?)").bind(String(counts.statuses), version, lockToken, stagingNow),
+    env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) SELECT 'staging_photoStatuses',? WHERE EXISTS (SELECT 1 FROM import_locks WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=?)").bind(String(counts.photoStatuses), version, lockToken, stagingNow),
+    env.DB.prepare("DELETE FROM content_items WHERE version = ? AND EXISTS (SELECT 1 FROM import_locks WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=?)").bind(version, version, lockToken, stagingNow),
   ]);
-  return json({ ok: true, version: String(data.version), expected: counts });
+  const stagingOwned = await env.DB.prepare("SELECT 1 FROM import_locks WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=?")
+    .bind(version, lockToken, Date.now()).first();
+  if (!stagingOwned) return json({ error: "import_lock_expired" }, 409);
+  return json({ ok: true, version, lockToken, expected: counts });
 }
 
 async function importChunk(request: Request, env: Env): Promise<Response> {
-  if (!authorized(request, env)) return json({ error: "unauthorized" }, 401);
+  if (!(await authorized(request, env))) return json({ error: "unauthorized" }, 401);
   const data = await readJson(request);
   const allowed = ["categories", "statuses", "photoStatuses"];
-  if (!data || !data.version || !allowed.includes(data.kind) || !Array.isArray(data.items) || data.items.length > 100) {
+  const version = data?.version;
+  const lockToken = typeof data?.lockToken === "string" ? data.lockToken : "";
+  if (!lockToken || typeof version !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(version) ||
+      !allowed.includes(data?.kind) || !Array.isArray(data?.items) ||
+      data.items.length < 1 || data.items.length > 100 ||
+      !Number.isSafeInteger(data.offset) || data.offset < 0) {
     return json({ error: "invalid_chunk" }, 400);
   }
+  const lockNow = Date.now();
+  const lock = await env.DB.prepare("SELECT version, lease_until, lock_token FROM import_locks WHERE lock_id=1").first<{version:string;lease_until:number;lock_token:string}>();
+  if (!lock || lock.version !== version || lock.lock_token !== lockToken || lock.lease_until < lockNow) return json({ error: "import_lock_expired" }, 409);
+  const renewed = await env.DB.prepare("UPDATE import_locks SET lease_until=? WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=? RETURNING version")
+    .bind(lockNow + 15 * 60 * 1000, version, lockToken, lockNow).first<{version:string}>();
+  if (!renewed) return json({ error: "import_lock_expired" }, 409);
   const staging = await env.DB.prepare("SELECT value FROM app_meta WHERE key='staging_version'").first<{value:string}>();
-  if (!staging || staging.value !== String(data.version)) return json({ error: "staging_version_mismatch" }, 409);
+  if (!staging || staging.value !== version) return json({ error: "staging_version_mismatch" }, 409);
+  const expectedRow = await env.DB.prepare("SELECT value FROM app_meta WHERE key=?")
+    .bind("staging_" + data.kind).first<{value:string}>();
+  const expectedCount = Number(expectedRow?.value);
+  if (!Number.isSafeInteger(expectedCount) || data.offset + data.items.length > expectedCount) {
+    return json({ error: "chunk_out_of_range" }, 400);
+  }
   const statements = [];
   for (let i = 0; i < data.items.length; i++) {
     const item = data.items[i];
-    if (!item || item.id === undefined) return json({ error: `invalid_item_${i}` }, 400);
-    if ((data.kind === "statuses" || data.kind === "photoStatuses") && (!Number.isSafeInteger(item.id) || item.id < 0)) {
+    if (!item || typeof item !== "object" || Array.isArray(item) ||
+        (typeof item.id !== "string" && typeof item.id !== "number")) {
+      return json({ error: `invalid_item_${i}` }, 400);
+    }
+    const itemId = String(item.id).trim();
+    if (!itemId || itemId.length > 100) return json({ error: `invalid_item_id_${i}` }, 400);
+    if ((data.kind === "statuses" || data.kind === "photoStatuses") &&
+        (!Number.isSafeInteger(item.id) || item.id < 0)) {
       return json({ error: `invalid_status_id_${i}`, expected: "non-negative integer" }, 400);
     }
+    // Fence every write in SQL itself: a lease can expire or be acquired by
+    // another importer after the renewal query but before this INSERT executes.
     statements.push(env.DB.prepare(
-      "INSERT OR REPLACE INTO content_items(version,kind,item_id,sort_order,payload_json) VALUES(?,?,?,?,?)"
-    ).bind(String(data.version), data.kind, String(item.id), Number(data.offset || 0) + i, JSON.stringify(item)));
+      "INSERT OR REPLACE INTO content_items(version,kind,item_id,sort_order,payload_json) " +
+      "SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM import_locks WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=?)"
+    ).bind(version, data.kind, itemId, data.offset + i, JSON.stringify(item), version, lockToken, Date.now()));
   }
   for (let i = 0; i < statements.length; i += 40) await env.DB.batch(statements.slice(i, i + 40));
+  const stillOwnsLease = await env.DB.prepare(
+    "SELECT 1 AS owned FROM import_locks WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=?"
+  ).bind(version, lockToken, Date.now()).first<{owned:number}>();
+  if (!stillOwnsLease) return json({ error: "import_lock_expired" }, 409);
   return json({ ok: true, kind: data.kind, received: data.items.length });
 }
 
 async function commitImport(request: Request, env: Env): Promise<Response> {
-  if (!authorized(request, env)) return json({ error: "unauthorized" }, 401);
+  if (!(await authorized(request, env))) return json({ error: "unauthorized" }, 401);
   const data = await readJson(request);
+  const importVersion = String(data?.version || "");
+  const lockToken = typeof data?.lockToken === "string" ? data.lockToken : "";
+  const lockNow = Date.now();
+  const lock = await env.DB.prepare("SELECT version, lease_until, lock_token FROM import_locks WHERE lock_id=1").first<{version:string;lease_until:number;lock_token:string}>();
+  if (!importVersion || !lockToken || !lock || lock.version !== importVersion || lock.lock_token !== lockToken || lock.lease_until < lockNow) return json({ error: "import_lock_expired" }, 409);
+  const renewed = await env.DB.prepare("UPDATE import_locks SET lease_until=? WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=? RETURNING version")
+    .bind(lockNow + 15 * 60 * 1000, importVersion, lockToken, lockNow).first<{version:string}>();
+  if (!renewed) return json({ error: "import_lock_expired" }, 409);
   const staging = await env.DB.prepare("SELECT value FROM app_meta WHERE key='staging_version'").first<{value:string}>();
-  if (!data?.version || !staging || staging.value !== String(data.version)) return json({ error: "staging_version_mismatch" }, 409);
+  if (!staging || staging.value !== importVersion) return json({ error: "staging_version_mismatch" }, 409);
   const rows = await env.DB.prepare(
     "SELECT kind, COUNT(*) AS total FROM content_items WHERE version=? GROUP BY kind"
   ).bind(String(data.version)).all<{kind:string;total:number}>();
@@ -197,12 +404,17 @@ async function commitImport(request: Request, env: Env): Promise<Response> {
     newlyAdded = Number(expected.statuses || 0) + Number(expected.photoStatuses || 0);
   }
   const updatedAt = new Date().toISOString();
+  // Publish only while this import still owns the live lease.
+  const publishNow = Date.now();
   await env.DB.batch([
-    env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) VALUES ('active_version', ?)").bind(String(data.version)),
-    env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) VALUES ('updated_at', ?)").bind(updatedAt),
-    env.DB.prepare("DELETE FROM content_items WHERE version <> ?").bind(String(data.version)),
-    env.DB.prepare("DELETE FROM app_meta WHERE key LIKE 'staging_%'"),
+    env.DB.prepare("UPDATE app_meta SET value=? WHERE key='active_version' AND EXISTS (SELECT 1 FROM import_locks WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=?)").bind(importVersion, importVersion, lockToken, publishNow),
+    env.DB.prepare("UPDATE app_meta SET value=? WHERE key='updated_at' AND EXISTS (SELECT 1 FROM import_locks WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=?)").bind(updatedAt, importVersion, lockToken, publishNow),
+    env.DB.prepare("DELETE FROM content_items WHERE version <> ? AND EXISTS (SELECT 1 FROM import_locks WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=?)").bind(importVersion, importVersion, lockToken, publishNow),
+    env.DB.prepare("DELETE FROM app_meta WHERE key LIKE 'staging_%' AND EXISTS (SELECT 1 FROM import_locks WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=?)").bind(importVersion, lockToken, publishNow),
+    env.DB.prepare("DELETE FROM import_locks WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=?").bind(importVersion, lockToken, publishNow),
   ]);
+  const published = await env.DB.prepare("SELECT value FROM app_meta WHERE key='active_version'").first<{value:string}>();
+  if (published?.value !== importVersion) return json({ error: "import_lock_lost_before_publish" }, 409);
   await caches.default.delete(new Request(new URL("/api/v1/bootstrap", request.url).toString()));
   let notification: Record<string, unknown> = { skipped: true, reason: "no_new_statuses" };
   if (newlyAdded > 0) {
@@ -216,7 +428,7 @@ async function commitImport(request: Request, env: Env): Promise<Response> {
           segment: "all",
         }),
       });
-      const pushResponse = await sendPush(pushRequest, env);
+      const pushResponse = await sendPush(pushRequest, env, true);
       notification = await pushResponse.json() as Record<string, unknown>;
     } catch {
       notification = { ok: false, error: "notification_send_failed" };
@@ -243,35 +455,54 @@ async function fcmToken(sa: any): Promise<string> {
   const key = await crypto.subtle.importKey("pkcs8",pemBytes(sa.private_key),{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
   const sig = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,enc.encode(unsigned)));
   const assertion = unsigned+"."+b64url(sig);
-  const r = await fetch(sa.token_uri||"https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion})});
+  const r = await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion}),signal:AbortSignal.timeout(10000)});
   const j:any = await r.json(); if(!r.ok||!j.access_token) throw new Error("fcm_oauth_failed"); return j.access_token;
 }
 async function deviceRegister(request:Request,env:Env):Promise<Response>{
-  const d=await readJson(request); const token=typeof d?.token==="string"?d.token.trim():"";
-  if(token.length<30||token.length>4096)return json({error:"invalid_token"},400);
-  const segment=typeof d.segment==="string"?d.segment.slice(0,40):"all";
-  await env.DB.prepare("INSERT INTO device_tokens(token,segment,updated_at) VALUES(?,?,?) ON CONFLICT(token) DO UPDATE SET segment=excluded.segment,updated_at=excluded.updated_at").bind(token,segment,new Date().toISOString()).run();
+  if (await rateLimited(request, env, "device-register", 20)) return rateLimitResponse();
+  if (!(await appCheckAllowed(request, env))) return json({ error: "app_check_required" }, 401);
+  const d=await readJson(request, 8 * 1024);
+  const token=typeof d?.token==="string"?d.token.trim():"";
+  if(token.length<100||token.length>4096||!/^[\x21-\x7E]+$/.test(token))return json({error:"invalid_token"},400);
+  // The app currently supports the global audience only; never let public clients
+  // create arbitrary segments that affect administrative notification targeting.
+  if (d.segment !== undefined && d.segment !== "all") return json({error:"invalid_segment"},400);
+  await env.DB.prepare("INSERT INTO device_tokens(token,segment,updated_at) VALUES(?, 'all', ?) ON CONFLICT(token) DO UPDATE SET segment='all',updated_at=excluded.updated_at").bind(token,new Date().toISOString()).run();
   return json({ok:true});
 }
 async function deviceUnregister(request:Request,env:Env):Promise<Response>{
-  const d=await readJson(request); const token=typeof d?.token==="string"?d.token.trim():"";
-  if(!token)return json({error:"invalid_token"},400);
-  await env.DB.prepare("DELETE FROM device_tokens WHERE token=?").bind(token).run(); return json({ok:true});
+  if (await rateLimited(request, env, "device-unregister", 20)) return rateLimitResponse();
+  if (!(await appCheckAllowed(request, env))) return json({ error: "app_check_required" }, 401);
+  const d=await readJson(request, 8 * 1024);
+  const token=typeof d?.token==="string"?d.token.trim():"";
+  if(token.length<100||token.length>4096||!/^[\x21-\x7E]+$/.test(token))return json({error:"invalid_token"},400);
+  await env.DB.prepare("DELETE FROM device_tokens WHERE token=?").bind(token).run();
+  // Same response whether the token existed or not; do not expose registration state.
+  return json({ok:true});
 }
-async function sendPush(request:Request,env:Env):Promise<Response>{
-  if(!authorized(request,env))return json({error:"unauthorized"},401);
+async function sendPush(request:Request,env:Env,internalImport=false):Promise<Response>{
+  if(!(await authorized(request,env)))return json({error:"unauthorized"},401);
+  // Bound authenticated notification volume too; a valid admin token must not enable push flooding.
+  if(!internalImport && await rateLimited(request, env, "admin-send-push", 5)) return rateLimitResponse();
   if(!env.FCM_SERVICE_ACCOUNT_JSON)return json({error:"fcm_service_account_not_configured"},503);
-  const d=await readJson(request); const title=typeof d?.title==="string"?d.title.trim().slice(0,90):"";
-  const body=typeof d?.body==="string"?d.body.trim().slice(0,900):""; const segment=typeof d?.segment==="string"?d.segment:"all";
-  if(!title||!body)return json({error:"title_and_body_required"},400);
+  const d=await readJson(request, 8 * 1024);
+  const title=typeof d?.title==="string"?d.title.trim():"";
+  const body=typeof d?.body==="string"?d.body.trim():"";
+  const segment=typeof d?.segment==="string"?d.segment:"all";
+  if(!title||!body||title.length>90||body.length>900)return json({error:"invalid_title_or_body"},400);
+  if(segment!=="all")return json({error:"invalid_segment"},400);
   let sa:any; try{sa=JSON.parse(env.FCM_SERVICE_ACCOUNT_JSON)}catch{return json({error:"invalid_fcm_service_account"},500)}
-  if(!sa.project_id||!sa.client_email||!sa.private_key)return json({error:"invalid_fcm_service_account_fields"},500);
+  if(typeof sa.project_id!=="string"||!/^[a-z0-9][a-z0-9-]{4,62}$/.test(sa.project_id)||
+     typeof sa.client_email!=="string"||!sa.client_email.endsWith(".iam.gserviceaccount.com")||
+     typeof sa.private_key!=="string"||!sa.private_key.includes("BEGIN PRIVATE KEY")) {
+    return json({error:"invalid_fcm_service_account_fields"},500);
+  }
   const rows=segment==="all"?await env.DB.prepare("SELECT token FROM device_tokens").all<{token:string}>():await env.DB.prepare("SELECT token FROM device_tokens WHERE segment=?").bind(segment).all<{token:string}>();
   const tokens=rows.results.map(x=>x.token); if(!tokens.length)return json({ok:true,sent:0,failed:0});
   const access=await fcmToken(sa); let sent=0,failed=0; const invalid:string[]=[];
   for(let i=0;i<tokens.length;i+=100){
     await Promise.all(tokens.slice(i,i+100).map(async token=>{
-      const r=await fetch("https://fcm.googleapis.com/v1/projects/"+sa.project_id+"/messages:send",{method:"POST",headers:{authorization:"Bearer "+access,"content-type":"application/json"},body:JSON.stringify({message:{token,notification:{title,body},android:{priority:"HIGH",notification:{channel_id:"storyk_messages",sound:"default"}},data:{open:"storyk_home"}}})});
+      const r=await fetch("https://fcm.googleapis.com/v1/projects/"+sa.project_id+"/messages:send",{method:"POST",headers:{authorization:"Bearer "+access,"content-type":"application/json"},body:JSON.stringify({message:{token,notification:{title,body},android:{priority:"HIGH",notification:{channel_id:"storyk_messages",sound:"default"}},data:{open:"storyk_home"}}}),signal:AbortSignal.timeout(15000)});
       if(r.ok){sent++;return;} failed++; const e=await r.text(); if(r.status===404||/UNREGISTERED|registration-token-not-registered/.test(e))invalid.push(token);
     }));
   }
@@ -308,8 +539,17 @@ export default {
         response = json({ error: "not_found" }, 404);
       }
     } catch (error) {
-      response = json({ error: "internal_error", message: error instanceof Error ? error.message : "unknown" }, 500);
+      response = json({ error: "internal_error" }, 500);
     }
     return withCors(response);
+  },
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    const cutoff = Math.floor(Date.now() / 60000) - 1440;
+    const staleDeviceCutoff = new Date(Date.now() - 120 * 24 * 60 * 60 * 1000).toISOString();
+    ctx.waitUntil(Promise.all([
+      env.DB.prepare("DELETE FROM api_rate_limits WHERE window_start < ?").bind(cutoff).run(),
+      // Remove abandoned FCM registrations so the token table cannot grow forever.
+      env.DB.prepare("DELETE FROM device_tokens WHERE updated_at < ?").bind(staleDeviceCutoff).run(),
+    ]));
   },
 };

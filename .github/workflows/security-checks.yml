@@ -1,0 +1,92 @@
+name: STORYK Security Checks
+
+on:
+  pull_request:
+    paths:
+      - 'cloudflare/worker/**'
+      - 'android-patches/**'
+      - 'STORYK-ANDROID-NATIVE-V24-VALIDATED.zip'
+      - '.github/workflows/security-checks.yml'
+      - '.github/workflows/build-storyk-android.yml'
+      - '.github/workflows/deploy-storyk-worker.yml'
+  push:
+    branches:
+      - 'security/**'
+    paths:
+      - 'cloudflare/worker/**'
+      - 'android-patches/**'
+      - 'STORYK-ANDROID-NATIVE-V24-VALIDATED.zip'
+      - '.github/workflows/security-checks.yml'
+      - '.github/workflows/build-storyk-android.yml'
+      - '.github/workflows/deploy-storyk-worker.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  worker-security:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cloudflare/worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-fund
+      - run: npm audit --audit-level=high
+      - run: npm run typecheck
+      - run: node scripts/security-regression.mjs
+
+  android-security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract native source archive
+        run: |
+          unzip -q STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
+          test -d storyk_native
+      - name: Apply the production Cloudflare content-sync code path for security testing
+        env:
+          STORYK_API_BASE_URL: https://storyk-api.mhmdwdbdallhasmayl234.workers.dev
+        run: python3 android-patches/apply-cloudflare-patch.py
+      - name: Configure Firebase and apply Android security patches
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          test -n "$GOOGLE_SERVICES_JSON"
+          python3 android-patches/apply-firebase-sdk-patch.py
+          python3 android-patches/apply-push-notifications-patch.py
+          python3 android-patches/apply-security-hardening-patch.py
+          python3 android-patches/verify-security-hardening.py
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Gradle 8.9
+        uses: gradle/gradle-build-action@v3
+        with:
+          gradle-version: '8.9'
+      - name: Align Java and Kotlin JVM targets
+        working-directory: storyk_native
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('app/build.gradle.kts')
+          s = p.read_text()
+          marker = '    buildFeatures { compose = true }'
+          block = '''    compileOptions {
+                sourceCompatibility = JavaVersion.VERSION_17
+                targetCompatibility = JavaVersion.VERSION_17
+            }
+            kotlinOptions { jvmTarget = "17" }
+            buildFeatures { compose = true }'''
+          if marker not in s:
+              raise SystemExit('Expected Android buildFeatures marker not found')
+          p.write_text(s.replace(marker, block, 1))
+          PY
+      - name: Compile native Android debug build
+        working-directory: storyk_native
+        run: gradle :app:assembleDebug --no-daemon

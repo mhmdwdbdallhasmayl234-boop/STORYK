@@ -1,17 +1,17 @@
 name: Deploy STORYK Cloudflare API
 
 on:
+  # Worker-only deployment is manual to prevent a duplicate production deploy
+  # when the Android release workflow also deploys the API during publication.
   workflow_dispatch:
-  push:
-    paths:
-      - 'cloudflare/worker/**'
-      - '.github/workflows/deploy-storyk-worker.yml'
 
 permissions:
   contents: read
 
 jobs:
   deploy:
+    # Manual dispatches are also restricted to main: never deploy an unreviewed branch.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -50,11 +50,19 @@ jobs:
           compatibility_date = "2026-12-01"
           workers_dev = true
 
+          [vars]
+          FIREBASE_PROJECT_NUMBER = "822881907977"
+          FIREBASE_APP_ID = "1:822881907977:android:c2dc06f5a6e98f107b8fd8"
+          APP_CHECK_ENFORCED = "false"
+
           [[d1_databases]]
           binding = "DB"
           database_name = "storyk-db"
           database_id = "$DB_ID"
           migrations_dir = "migrations"
+
+          [triggers]
+          crons = ["17 3 * * *"]
           EOF
           npx wrangler d1 migrations apply storyk-db --remote
           printf '%s' "$STORYK_ADMIN_TOKEN" | npx wrangler secret put ADMIN_TOKEN
