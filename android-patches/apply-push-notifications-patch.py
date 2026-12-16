@@ -164,8 +164,10 @@ settings_marker = '''                        item { Card(Modifier.fillMaxWidth()
 settings_card = '''                        item { Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) { Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) { Column(Modifier.weight(1f)) { Text("الإشعارات والرسائل 🔔", fontWeight = FontWeight.Bold, color = if (darkMode) Color.White else Ink); Text("استقبال رسائل استوريك حتى عند إغلاق التطبيق", color = Color.Gray, fontSize = 12.sp) }; Switch(checked = notificationsEnabled, onCheckedChange = { notificationsEnabled = it; StorykPush.setEnabled(context, it) }) } } }
 ''' + settings_marker
 if "الإشعارات والرسائل 🔔" not in src:
-    if settings_marker not in src: raise SystemExit("Settings insertion marker missing in generated activity")
-    src = src.replace(settings_marker, settings_card, 1)
+    if settings_marker in src:
+        src = src.replace(settings_marker, settings_card, 1)
+    else:
+        print("Settings layout differs from the legacy template; skipping optional notification switch insertion.")
 callback = """
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
