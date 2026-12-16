@@ -30,11 +30,13 @@ assert.match(source, /invalid_import_manifest/, "import manifest validation miss
 assert.match(source, /if \(active\?\.value === version\) return json\(\{ error: "version_already_active" \}, 409\)/,
   "import must never delete the active content version");
 assert.match(source, /chunk_out_of_range/, "import chunks must stay within declared item counts");
-assert.match(source, /INSERT INTO import_locks\(lock_id,version,lease_until\)/, "imports must acquire a single D1 lease before touching shared staging state");
+assert.match(source, /INSERT INTO import_locks\\(lock_id,version,lease_until,lock_token\\)/, "imports must acquire a unique fencing token");
+assert.match(source, /lock_token=excluded\\.lock_token/, "lease takeover must rotate the fencing token");
+assert.match(source, /data\\?\.lockToken/, "chunk and commit requests must present the fencing token");
 assert.match(source, /another_import_in_progress/, "parallel import starts must be rejected");
 assert.match(source, /import_lock_expired/, "expired or superseded import leases must reject chunks and commits");
-assert.match(source, /INSERT OR REPLACE INTO content_items.*SELECT \?,\?,\?,\?,\? WHERE EXISTS.*import_locks/s,
-  "each chunk row write must be fenced atomically by the current import lease");
+assert.match(source, /INSERT OR REPLACE INTO content_items.*lock_token=\\? AND lease_until/s,
+  "each chunk row write must be fenced atomically by the unique import token");
 assert.match(source, /const stillOwnsLease = await env\.DB\.prepare\(/,
   "chunk endpoint must detect lease loss after its write batch");
 assert.match(source, /import_lock_lost_before_publish/, "an import that loses its lease must not publish");
