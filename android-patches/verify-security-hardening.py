@@ -1,0 +1,40 @@
+from pathlib import Path
+import xml.etree.ElementTree as ET
+
+root = Path("storyk_native/app/src/main")
+manifest = root / "AndroidManifest.xml"
+push = root / "java/com/storyk/app/StorykPush.kt"
+backup = root / "res/xml/backup_rules.xml"
+extract = root / "res/xml/data_extraction_rules.xml"
+
+for path in (manifest, push, backup, extract):
+    if not path.is_file():
+        raise SystemExit(f"Missing security artifact: {path}")
+
+manifest_root = ET.parse(manifest).getroot()
+app = manifest_root.find("application")
+if app is None:
+    raise SystemExit("Manifest application element missing.")
+ns = "{http://schemas.android.com/apk/res/android}"
+assert app.get(ns + "usesCleartextTraffic") == "false", "Cleartext HTTP must be disabled."
+assert app.get(ns + "fullBackupContent") == "@xml/backup_rules"
+assert app.get(ns + "dataExtractionRules") == "@xml/data_extraction_rules"
+
+source = push.read_text(encoding="utf-8")
+assert 'getSharedPreferences("storyk_push", Context.MODE_PRIVATE)' in source
+assert 'private fun migrateLegacyPushToken(context: Context)' in source
+assert 'pushTokenPreferences(context).edit().putString("fcm_token", token)' in source
+assert 'legacy.edit().remove("fcm_token").apply()' in source
+assert 'getSharedPreferences("storyk", Context.MODE_PRIVATE).edit().putString("fcm_token", token)' not in source
+
+backup_root = ET.parse(backup).getroot()
+assert any(x.get("domain") == "sharedpref" and x.get("path") == "storyk_push.xml" for x in backup_root.findall("exclude"))
+extract_root = ET.parse(extract).getroot()
+for section in ("cloud-backup", "device-transfer"):
+    node = extract_root.find(section)
+    assert node is not None and any(
+        x.get("domain") == "sharedpref" and x.get("path") == "storyk_push.xml"
+        for x in node.findall("exclude")
+    ), f"FCM token backup exclusion missing from {section}"
+
+print("STORYK Android security verification passed.")
