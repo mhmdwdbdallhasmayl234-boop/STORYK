@@ -27,11 +27,11 @@ assert.match(source, /AbortSignal\.timeout\(10000\)/, "OAuth request timeout mis
 assert.match(source, /AbortSignal\.timeout\(15000\)/, "FCM send timeout missing");
 assert.match(source, /invalid_segment/, "admin push segment must be constrained");
 
-assert.match(source, /https:\\/\\/firebaseappcheck\\.googleapis\\.com\\/v1\\/jwks/, "Firebase App Check JWKS endpoint missing");
+assert.ok(source.includes("https://firebaseappcheck.googleapis.com/v1/jwks"), "Firebase App Check JWKS endpoint missing");
 assert.match(source, /crypto\.subtle\.verify\(/, "App Check JWT signature must be cryptographically verified");
 assert.match(source, /claims\.iss/, "App Check issuer must be checked");
 assert.match(source, /claims\.sub !== appId/, "App Check app ID must be pinned");
-assert.match(source, /projects\\/\$\{projectNumber\}/, "App Check audience must be pinned to the Firebase project");
+assert.ok(source.includes("projects/${projectNumber}"), "App Check audience must be pinned to the Firebase project");
 assert.equal((source.match(/appCheckAllowed\(request, env\)/g) || []).length, 2, "both device endpoints must enforce App Check rollout policy");
 assert.match(wrangler, /FIREBASE_PROJECT_NUMBER = "822881907977"/, "Firebase project number configuration missing");
 assert.match(wrangler, /FIREBASE_APP_ID = "1:822881907977:android:c2dc06f5a6e98f107b8fd8"/, "Firebase Android app ID configuration missing");
