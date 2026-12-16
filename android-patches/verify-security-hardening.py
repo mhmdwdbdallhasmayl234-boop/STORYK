@@ -37,6 +37,9 @@ for component in manifest_root.findall(".//receiver") + manifest_root.findall(".
 
 main_source = (root / "java/com/storyk/app/MainActivity.kt").read_text(encoding="utf-8")
 assert "12 * 1024 * 1024" in main_source, "remote image download cap missing"
+assert "readStorykBoundedText(input: java.io.InputStream, maxBytes: Int)" in main_source, "bounded bootstrap text reader missing"
+assert "readStorykBoundedText(it, 16 * 1024 * 1024)" in main_source, "bootstrap response cap not applied"
+assert "import org.json.JSONObject" in main_source, "JSONObject import missing"
 assert 'photoUrl.protocol.equals("https", ignoreCase = true)' in main_source, "remote images must use HTTPS"
 assert "bounds.outWidth in 1..8192" in main_source, "remote image dimensions must be bounded"
 assert "BitmapFactory.decodeByteArray(imageBytes" in main_source, "remote images must be decoded from bounded bytes"
