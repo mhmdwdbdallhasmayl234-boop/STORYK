@@ -298,13 +298,17 @@ async function startImport(request: Request, env: Env): Promise<Response> {
     "WHERE import_locks.lease_until < ? RETURNING lock_token"
   ).bind(version, lockNow + 15 * 60 * 1000, lockToken, lockNow).first<{lock_token:string}>();
   if (!acquired) return json({ error: "another_import_in_progress" }, 409);
+  const stagingNow = Date.now();
   await env.DB.batch([
-    env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) VALUES ('staging_version', ?)").bind(version),
-    env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) VALUES ('staging_categories', ?)").bind(String(counts.categories)),
-    env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) VALUES ('staging_statuses', ?)").bind(String(counts.statuses)),
-    env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) VALUES ('staging_photoStatuses', ?)").bind(String(counts.photoStatuses)),
-    env.DB.prepare("DELETE FROM content_items WHERE version = ?").bind(version),
+    env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) SELECT 'staging_version',? WHERE EXISTS (SELECT 1 FROM import_locks WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=?)").bind(version, version, lockToken, stagingNow),
+    env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) SELECT 'staging_categories',? WHERE EXISTS (SELECT 1 FROM import_locks WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=?)").bind(String(counts.categories), version, lockToken, stagingNow),
+    env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) SELECT 'staging_statuses',? WHERE EXISTS (SELECT 1 FROM import_locks WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=?)").bind(String(counts.statuses), version, lockToken, stagingNow),
+    env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) SELECT 'staging_photoStatuses',? WHERE EXISTS (SELECT 1 FROM import_locks WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=?)").bind(String(counts.photoStatuses), version, lockToken, stagingNow),
+    env.DB.prepare("DELETE FROM content_items WHERE version = ? AND EXISTS (SELECT 1 FROM import_locks WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=?)").bind(version, version, lockToken, stagingNow),
   ]);
+  const stagingOwned = await env.DB.prepare("SELECT 1 FROM import_locks WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=?")
+    .bind(version, lockToken, Date.now()).first();
+  if (!stagingOwned) return json({ error: "import_lock_expired" }, 409);
   return json({ ok: true, version, lockToken, expected: counts });
 }
 
