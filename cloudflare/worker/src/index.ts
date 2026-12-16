@@ -411,7 +411,7 @@ async function commitImport(request: Request, env: Env): Promise<Response> {
     env.DB.prepare("UPDATE app_meta SET value=? WHERE key='updated_at' AND EXISTS (SELECT 1 FROM import_locks WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=?)").bind(updatedAt, importVersion, lockToken, publishNow),
     env.DB.prepare("DELETE FROM content_items WHERE version <> ? AND EXISTS (SELECT 1 FROM import_locks WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=?)").bind(importVersion, importVersion, lockToken, publishNow),
     env.DB.prepare("DELETE FROM app_meta WHERE key LIKE 'staging_%' AND EXISTS (SELECT 1 FROM import_locks WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=?)").bind(importVersion, lockToken, publishNow),
-    env.DB.prepare("DELETE FROM import_locks WHERE lock_id=1 AND version=? AND lock_token=?").bind(importVersion, lockToken),
+    env.DB.prepare("DELETE FROM import_locks WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=?").bind(importVersion, lockToken, publishNow),
   ]);
   const published = await env.DB.prepare("SELECT value FROM app_meta WHERE key='active_version'").first<{value:string}>();
   if (published?.value !== importVersion) return json({ error: "import_lock_lost_before_publish" }, 409);
