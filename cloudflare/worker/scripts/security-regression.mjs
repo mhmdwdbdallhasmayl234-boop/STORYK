@@ -23,6 +23,8 @@ assert.match(migration, /CREATE TABLE IF NOT EXISTS api_rate_limits/, "rate-limi
 assert.match(source, /request\.body\.getReader\(\)/, "request bodies must be read with a bounded stream");
 assert.match(source, /total > maxBytes/, "streaming body size must be enforced before buffering");
 assert.match(source, /invalid_import_manifest/, "import manifest validation missing");
+assert.match(source, /if \(active\?\.value === version\) return json\(\{ error: "version_already_active" \}, 409\)/,
+  "import must never delete the active content version");
 assert.match(source, /chunk_out_of_range/, "import chunks must stay within declared item counts");
 assert.match(source, /statuses: 50000/, "status import upper bound missing");
 assert.match(source, /async scheduled\(/, "rate-limit cleanup scheduled handler missing");
