@@ -43,12 +43,12 @@ if old_body in main_source:
 elif new_body not in main_source:
     raise SystemExit("Remote bootstrap body read anchor missing")
 
-old_photo = 'connection = java.net.URL(photo.url).openConnection().apply {'
+old_photo = 'val connection = java.net.URL(photo.url).openConnection().apply {'
 new_photo = '''val photoUrl = java.net.URL(photo.url)
             require(photo.url.length <= 2048 && photoUrl.protocol.equals("https", ignoreCase = true)) {
                 "Only bounded HTTPS image URLs are allowed"
             }
-            connection = photoUrl.openConnection().apply {'''
+            val connection = photoUrl.openConnection().apply {'''
 if old_photo in main_source:
     main_source = main_source.replace(old_photo, new_photo, 1)
 elif "Only bounded HTTPS image URLs are allowed" not in main_source:
