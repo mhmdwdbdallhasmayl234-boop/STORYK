@@ -7,6 +7,8 @@ on:
       - 'android-patches/**'
       - 'STORYK-ANDROID-NATIVE-V24-VALIDATED.zip'
       - '.github/workflows/security-checks.yml'
+      - '.github/workflows/build-storyk-android.yml'
+      - '.github/workflows/deploy-storyk-worker.yml'
   push:
     branches:
       - 'security/**'
@@ -15,6 +17,8 @@ on:
       - 'android-patches/**'
       - 'STORYK-ANDROID-NATIVE-V24-VALIDATED.zip'
       - '.github/workflows/security-checks.yml'
+      - '.github/workflows/build-storyk-android.yml'
+      - '.github/workflows/deploy-storyk-worker.yml'
 
 permissions:
   contents: read
