@@ -4,6 +4,8 @@ name: Build STORYK Android APK
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     paths:
       - 'STORYK-ANDROID-NATIVE-V24-VALIDATED.zip'
       - 'android-patches/apply-ui-patch.py'
