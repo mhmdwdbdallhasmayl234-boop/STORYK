@@ -34,6 +34,28 @@ if "com.google.gms.google-services" not in root:
 root_gradle.write_text(root, encoding="utf-8")
 
 app = app_gradle.read_text(encoding="utf-8")
+
+# Align Java and Kotlin bytecode targets. The native project previously
+# compiled Java to 1.8 while Kotlin used 17, which Gradle correctly rejects.
+android_open = "android {"
+if android_open not in app:
+    raise SystemExit("Could not locate Android configuration block for JVM target alignment")
+if "sourceCompatibility = JavaVersion.VERSION_17" not in app:
+    app = app.replace(android_open, android_open + """
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+""", 1)
+if 'jvmTarget = "17"' not in app:
+    if "kotlinOptions {" in app:
+        app = app.replace("kotlinOptions {", 'kotlinOptions {\n        jvmTarget = "17"', 1)
+    elif "kotlin {" in app:
+        app = app.replace("kotlin {", 'kotlin {\n    compilerOptions {\n        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)\n    }', 1)
+    else:
+        # Kotlin Android plugin in this project supports the legacy DSL.
+        # Place kotlinOptions in the android block so Java/Kotlin targets match.
+        app = app.replace(android_open, android_open + '\n    kotlinOptions { jvmTarget = "17" }', 1)
 if 'id("com.google.gms.google-services")' not in app:
     marker = '    id("org.jetbrains.kotlin.plugin.compose")'
     if marker not in app:
