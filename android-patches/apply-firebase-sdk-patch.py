@@ -17,12 +17,22 @@ try:
 except Exception as exc:
     raise SystemExit("GOOGLE_SERVICES_JSON is not valid JSON") from exc
 
-package_names = [
-    client.get("client_info", {}).get("android_client_info", {}).get("package_name")
-    for client in cfg.get("client", [])
+# Bind the injected Firebase configuration to the exact production project
+# and Android app expected by the Worker App Check verifier.
+project_info = cfg.get("project_info", {})
+if project_info.get("project_number") != "822881907977":
+    raise SystemExit("Firebase config project number does not match STORYK")
+matching_clients = [
+    client for client in cfg.get("client", [])
+    if client.get("client_info", {}).get("android_client_info", {}).get("package_name") == "com.storyk.app"
 ]
-if "com.storyk.app" not in package_names:
+if not matching_clients:
     raise SystemExit("Firebase config does not contain Android package com.storyk.app")
+if not any(
+    client.get("client_info", {}).get("mobilesdk_app_id") == "1:822881907977:android:c2dc06f5a6e98f107b8fd8"
+    for client in matching_clients
+):
+    raise SystemExit("Firebase Android app ID does not match the STORYK App Check configuration")
 config_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
 
 root = root_gradle.read_text(encoding="utf-8")
