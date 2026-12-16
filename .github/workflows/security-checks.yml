@@ -42,8 +42,24 @@ jobs:
         run: |
           unzip -q STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
           test -d storyk_native
-      - name: Apply and verify Android security patch
+      - name: Configure Firebase and apply Android security patches
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          python3 android-patches/apply-push-notifications-patch.py || test -f storyk_native/app/src/main/java/com/storyk/app/StorykPush.kt
+          test -n "$GOOGLE_SERVICES_JSON"
+          python3 android-patches/apply-firebase-sdk-patch.py
+          python3 android-patches/apply-push-notifications-patch.py
           python3 android-patches/apply-security-hardening-patch.py
           python3 android-patches/verify-security-hardening.py
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Gradle 8.9
+        uses: gradle/gradle-build-action@v3
+        with:
+          gradle-version: '8.9'
+      - name: Compile native Android debug build
+        working-directory: storyk_native
+        run: gradle :app:assembleDebug --no-daemon
