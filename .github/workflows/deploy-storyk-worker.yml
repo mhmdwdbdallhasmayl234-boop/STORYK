@@ -1,13 +1,9 @@
 name: Deploy STORYK Cloudflare API
 
 on:
+  # Worker-only deployment is manual to prevent a duplicate production deploy
+  # when the Android release workflow also deploys the API during publication.
   workflow_dispatch:
-  push:
-    branches:
-      - main
-    paths:
-      - 'cloudflare/worker/**'
-      - '.github/workflows/deploy-storyk-worker.yml'
 
 permissions:
   contents: read
