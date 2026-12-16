@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 const source = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
 const migration = readFileSync(new URL("../migrations/0003_api_rate_limits.sql", import.meta.url), "utf8");
+const importLockMigration = readFileSync(new URL("../migrations/0004_import_locks.sql", import.meta.url), "utf8");
 const wrangler = readFileSync(new URL("../wrangler.toml.example", import.meta.url), "utf8");
 
 assert.match(source, /async function authorized\(/, "admin authorization must be asynchronous");
@@ -20,6 +21,9 @@ assert.equal((source.match(/!\/\^\[\\x21-\\x7E\]\+\$\/.test\(token\)/g) || []).l
   "both device endpoints must accept printable ASCII FCM tokens using the correct character range");
 assert.match(source, /response = json\(\{ error: "internal_error" \}, 500\)/, "internal errors must not leak exception details");
 assert.match(migration, /CREATE TABLE IF NOT EXISTS api_rate_limits/, "rate-limit migration missing");
+assert.match(importLockMigration, /CREATE TABLE IF NOT EXISTS import_locks/, "serialized import lock migration missing");
+assert.match(importLockMigration, /CHECK \(lock_id = 1\)/, "only one global import lock may exist");
+assert.match(importLockMigration, /lease_until INTEGER NOT NULL/, "import lock must expire if an import is abandoned");
 assert.match(source, /request\.body\.getReader\(\)/, "request bodies must be read with a bounded stream");
 assert.match(source, /total > maxBytes/, "streaming body size must be enforced before buffering");
 assert.match(source, /invalid_import_manifest/, "import manifest validation missing");
