@@ -86,13 +86,31 @@ async function authorized(request: Request, env: Env): Promise<boolean> {
 }
 
 async function readJson(request: Request, maxBytes = 512 * 1024): Promise<any | null> {
-  const length = Number(request.headers.get("content-length") || 0);
-  if (length > maxBytes) return null;
+  const contentLength = request.headers.get("content-length");
+  if (contentLength !== null && (!/^\\d+$/.test(contentLength) || Number(contentLength) > maxBytes)) return null;
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
   try {
-    const raw = await request.text();
-    if (new TextEncoder().encode(raw).byteLength > maxBytes) return null;
-    return JSON.parse(raw);
-  } catch { return null; }
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch {
+    try { await reader.cancel(); } catch {}
+    return null;
+  }
 }
 
 // D1-backed fixed-window throttling: survives Worker isolate restarts.
@@ -165,41 +183,65 @@ async function saveUiConfig(request: Request, env: Env): Promise<Response> {
 
 async function startImport(request: Request, env: Env): Promise<Response> {
   if (!(await authorized(request, env))) return json({ error: "unauthorized" }, 401);
-  const data = await readJson(request);
-  if (!data || !data.version || !data.counts) return json({ error: "invalid_import_manifest" }, 400);
-  const counts = data.counts;
-  for (const key of ["categories", "statuses", "photoStatuses"]) {
-    if (!Number.isInteger(counts[key]) || counts[key] < 0) return json({ error: "invalid_counts" }, 400);
+  const data = await readJson(request, 8 * 1024);
+  const version = data?.version;
+  const counts = data?.counts;
+  if (typeof version !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(version) ||
+      !counts || typeof counts !== "object" || Array.isArray(counts)) {
+    return json({ error: "invalid_import_manifest" }, 400);
   }
+  const limits: Record<string, number> = { categories: 100, statuses: 50000, photoStatuses: 10000 };
+  for (const key of Object.keys(limits)) {
+    if (!Number.isSafeInteger(counts[key]) || counts[key] < (key === "categories" || key === "statuses" ? 1 : 0) ||
+        counts[key] > limits[key]) return json({ error: "invalid_counts" }, 400);
+  }
+  const total = counts.categories + counts.statuses + counts.photoStatuses;
+  if (!Number.isSafeInteger(total) || total > 60000) return json({ error: "invalid_counts" }, 400);
   await env.DB.batch([
-    env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) VALUES ('staging_version', ?)").bind(String(data.version)),
+    env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) VALUES ('staging_version', ?)").bind(version),
     env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) VALUES ('staging_categories', ?)").bind(String(counts.categories)),
     env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) VALUES ('staging_statuses', ?)").bind(String(counts.statuses)),
     env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) VALUES ('staging_photoStatuses', ?)").bind(String(counts.photoStatuses)),
-    env.DB.prepare("DELETE FROM content_items WHERE version = ?").bind(String(data.version)),
+    env.DB.prepare("DELETE FROM content_items WHERE version = ?").bind(version),
   ]);
-  return json({ ok: true, version: String(data.version), expected: counts });
+  return json({ ok: true, version, expected: counts });
 }
 
 async function importChunk(request: Request, env: Env): Promise<Response> {
   if (!(await authorized(request, env))) return json({ error: "unauthorized" }, 401);
   const data = await readJson(request);
   const allowed = ["categories", "statuses", "photoStatuses"];
-  if (!data || !data.version || !allowed.includes(data.kind) || !Array.isArray(data.items) || data.items.length > 100) {
+  const version = data?.version;
+  if (typeof version !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(version) ||
+      !allowed.includes(data?.kind) || !Array.isArray(data?.items) ||
+      data.items.length < 1 || data.items.length > 100 ||
+      !Number.isSafeInteger(data.offset) || data.offset < 0) {
     return json({ error: "invalid_chunk" }, 400);
   }
   const staging = await env.DB.prepare("SELECT value FROM app_meta WHERE key='staging_version'").first<{value:string}>();
-  if (!staging || staging.value !== String(data.version)) return json({ error: "staging_version_mismatch" }, 409);
+  if (!staging || staging.value !== version) return json({ error: "staging_version_mismatch" }, 409);
+  const expectedRow = await env.DB.prepare("SELECT value FROM app_meta WHERE key=?")
+    .bind("staging_" + data.kind).first<{value:string}>();
+  const expectedCount = Number(expectedRow?.value);
+  if (!Number.isSafeInteger(expectedCount) || data.offset + data.items.length > expectedCount) {
+    return json({ error: "chunk_out_of_range" }, 400);
+  }
   const statements = [];
   for (let i = 0; i < data.items.length; i++) {
     const item = data.items[i];
-    if (!item || item.id === undefined) return json({ error: `invalid_item_${i}` }, 400);
-    if ((data.kind === "statuses" || data.kind === "photoStatuses") && (!Number.isSafeInteger(item.id) || item.id < 0)) {
+    if (!item || typeof item !== "object" || Array.isArray(item) ||
+        (typeof item.id !== "string" && typeof item.id !== "number")) {
+      return json({ error: `invalid_item_${i}` }, 400);
+    }
+    const itemId = String(item.id).trim();
+    if (!itemId || itemId.length > 100) return json({ error: `invalid_item_id_${i}` }, 400);
+    if ((data.kind === "statuses" || data.kind === "photoStatuses") &&
+        (!Number.isSafeInteger(item.id) || item.id < 0)) {
       return json({ error: `invalid_status_id_${i}`, expected: "non-negative integer" }, 400);
     }
     statements.push(env.DB.prepare(
       "INSERT OR REPLACE INTO content_items(version,kind,item_id,sort_order,payload_json) VALUES(?,?,?,?,?)"
-    ).bind(String(data.version), data.kind, String(item.id), Number(data.offset || 0) + i, JSON.stringify(item)));
+    ).bind(version, data.kind, itemId, data.offset + i, JSON.stringify(item)));
   }
   for (let i = 0; i < statements.length; i += 40) await env.DB.batch(statements.slice(i, i + 40));
   return json({ ok: true, kind: data.kind, received: data.items.length });
@@ -281,7 +323,7 @@ async function fcmToken(sa: any): Promise<string> {
   const key = await crypto.subtle.importKey("pkcs8",pemBytes(sa.private_key),{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
   const sig = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,enc.encode(unsigned)));
   const assertion = unsigned+"."+b64url(sig);
-  const r = await fetch(sa.token_uri||"https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion})});
+  const r = await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion}),signal:AbortSignal.timeout(10000)});
   const j:any = await r.json(); if(!r.ok||!j.access_token) throw new Error("fcm_oauth_failed"); return j.access_token;
 }
 async function deviceRegister(request:Request,env:Env):Promise<Response>{
@@ -307,17 +349,24 @@ async function deviceUnregister(request:Request,env:Env):Promise<Response>{
 async function sendPush(request:Request,env:Env):Promise<Response>{
   if(!(await authorized(request,env)))return json({error:"unauthorized"},401);
   if(!env.FCM_SERVICE_ACCOUNT_JSON)return json({error:"fcm_service_account_not_configured"},503);
-  const d=await readJson(request); const title=typeof d?.title==="string"?d.title.trim().slice(0,90):"";
-  const body=typeof d?.body==="string"?d.body.trim().slice(0,900):""; const segment=typeof d?.segment==="string"?d.segment:"all";
-  if(!title||!body)return json({error:"title_and_body_required"},400);
+  const d=await readJson(request, 8 * 1024);
+  const title=typeof d?.title==="string"?d.title.trim():"";
+  const body=typeof d?.body==="string"?d.body.trim():"";
+  const segment=typeof d?.segment==="string"?d.segment:"all";
+  if(!title||!body||title.length>90||body.length>900)return json({error:"invalid_title_or_body"},400);
+  if(segment!=="all")return json({error:"invalid_segment"},400);
   let sa:any; try{sa=JSON.parse(env.FCM_SERVICE_ACCOUNT_JSON)}catch{return json({error:"invalid_fcm_service_account"},500)}
-  if(!sa.project_id||!sa.client_email||!sa.private_key)return json({error:"invalid_fcm_service_account_fields"},500);
+  if(typeof sa.project_id!=="string"||!/^[a-z0-9][a-z0-9-]{4,62}$/.test(sa.project_id)||
+     typeof sa.client_email!=="string"||!sa.client_email.endsWith(".iam.gserviceaccount.com")||
+     typeof sa.private_key!=="string"||!sa.private_key.includes("BEGIN PRIVATE KEY")) {
+    return json({error:"invalid_fcm_service_account_fields"},500);
+  }
   const rows=segment==="all"?await env.DB.prepare("SELECT token FROM device_tokens").all<{token:string}>():await env.DB.prepare("SELECT token FROM device_tokens WHERE segment=?").bind(segment).all<{token:string}>();
   const tokens=rows.results.map(x=>x.token); if(!tokens.length)return json({ok:true,sent:0,failed:0});
   const access=await fcmToken(sa); let sent=0,failed=0; const invalid:string[]=[];
   for(let i=0;i<tokens.length;i+=100){
     await Promise.all(tokens.slice(i,i+100).map(async token=>{
-      const r=await fetch("https://fcm.googleapis.com/v1/projects/"+sa.project_id+"/messages:send",{method:"POST",headers:{authorization:"Bearer "+access,"content-type":"application/json"},body:JSON.stringify({message:{token,notification:{title,body},android:{priority:"HIGH",notification:{channel_id:"storyk_messages",sound:"default"}},data:{open:"storyk_home"}}})});
+      const r=await fetch("https://fcm.googleapis.com/v1/projects/"+sa.project_id+"/messages:send",{method:"POST",headers:{authorization:"Bearer "+access,"content-type":"application/json"},body:JSON.stringify({message:{token,notification:{title,body},android:{priority:"HIGH",notification:{channel_id:"storyk_messages",sound:"default"}},data:{open:"storyk_home"}}}),signal:AbortSignal.timeout(15000)});
       if(r.ok){sent++;return;} failed++; const e=await r.text(); if(r.status===404||/UNREGISTERED|registration-token-not-registered/.test(e))invalid.push(token);
     }));
   }
@@ -357,5 +406,9 @@ export default {
       response = json({ error: "internal_error" }, 500);
     }
     return withCors(response);
+  },
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    const cutoff = Math.floor(Date.now() / 60000) - 1440;
+    ctx.waitUntil(env.DB.prepare("DELETE FROM api_rate_limits WHERE window_start < ?").bind(cutoff).run());
   },
 };
