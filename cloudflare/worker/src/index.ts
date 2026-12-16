@@ -351,8 +351,8 @@ async function importChunk(request: Request, env: Env): Promise<Response> {
     // another importer after the renewal query but before this INSERT executes.
     statements.push(env.DB.prepare(
       "INSERT OR REPLACE INTO content_items(version,kind,item_id,sort_order,payload_json) " +
-      "SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM import_locks undefined"
-    ).bind(version, data.kind, itemId, data.offset + i, JSON.stringify(item), version, Date.now()));
+      "SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM import_locks WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=?)"
+    ).bind(version, data.kind, itemId, data.offset + i, JSON.stringify(item), version, lockToken, Date.now()));
   }
   for (let i = 0; i < statements.length; i += 40) await env.DB.batch(statements.slice(i, i + 40));
   const stillOwnsLease = await env.DB.prepare(
