@@ -21,6 +21,15 @@ assert app.get(ns + "usesCleartextTraffic") == "false", "Cleartext HTTP must be 
 assert app.get(ns + "fullBackupContent") == "@xml/backup_rules"
 assert app.get(ns + "dataExtractionRules") == "@xml/data_extraction_rules"
 
+
+main_source = (root / "java/com/storyk/app/MainActivity.kt").read_text(encoding="utf-8")
+assert "readStorykBoundedBytes" in main_source, "remote response byte limiter missing"
+assert "16 * 1024 * 1024" in main_source, "bootstrap response size cap missing"
+assert "12 * 1024 * 1024" in main_source, "remote image download cap missing"
+assert 'photoUrl.protocol.equals("https", ignoreCase = true)' in main_source, "remote images must use HTTPS"
+assert "bounds.outWidth in 1..8192" in main_source, "remote image dimensions must be bounded"
+assert "BitmapFactory.decodeByteArray(imageBytes" in main_source, "remote images must be decoded from bounded bytes"
+
 source = push.read_text(encoding="utf-8")
 assert 'getSharedPreferences("storyk_push", Context.MODE_PRIVATE)' in source
 assert 'private fun migrateLegacyPushToken(context: Context)' in source
