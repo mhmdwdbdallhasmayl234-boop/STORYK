@@ -212,9 +212,9 @@ if "firebase-bom" not in gradle_text:
         raise SystemExit("Android Gradle dependencies block missing.")
     gradle_text = gradle_text.replace(
         marker,
-        marker + '\\n    implementation(platform("com.google.firebase:firebase-bom:34.0.0"))' +
-        '\\n    implementation("com.google.firebase:firebase-messaging")' +
-        '\\n    implementation("com.google.firebase:firebase-appcheck-playintegrity")',
+        marker + '\n    implementation(platform("com.google.firebase:firebase-bom:34.0.0"))' +
+        '\n    implementation("com.google.firebase:firebase-messaging")' +
+        '\n    implementation("com.google.firebase:firebase-appcheck-playintegrity")',
         1
     )
 else:
@@ -223,14 +223,14 @@ else:
         if marker not in gradle_text:
             raise SystemExit("Firebase BoM dependency anchor missing.")
         gradle_text = gradle_text.replace(
-            marker, marker + '\\n    implementation("com.google.firebase:firebase-messaging")', 1
+            marker, marker + '\n    implementation("com.google.firebase:firebase-messaging")', 1
         )
     if "firebase-appcheck-playintegrity" not in gradle_text:
         marker = '    implementation("com.google.firebase:firebase-messaging")'
         if marker not in gradle_text:
             raise SystemExit("Firebase Messaging Gradle dependency anchor missing.")
         gradle_text = gradle_text.replace(
-            marker, marker + '\\n    implementation("com.google.firebase:firebase-appcheck-playintegrity")', 1
+            marker, marker + '\n    implementation("com.google.firebase:firebase-appcheck-playintegrity")', 1
         )
 gradle.write_text(gradle_text, encoding="utf-8")
 
