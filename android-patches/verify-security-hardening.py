@@ -21,6 +21,19 @@ assert app.get(ns + "usesCleartextTraffic") == "false", "Cleartext HTTP must be 
 assert app.get(ns + "fullBackupContent") == "@xml/backup_rules"
 assert app.get(ns + "dataExtractionRules") == "@xml/data_extraction_rules"
 
+permissions = {node.get(ns + "name") for node in manifest_root.findall("uses-permission")}
+assert permissions <= {"android.permission.INTERNET", "android.permission.POST_NOTIFICATIONS"}, "Unexpected Android permission added"
+assert "android.permission.INTERNET" in permissions, "Internet permission missing"
+activities = manifest_root.findall(".//activity")
+services = manifest_root.findall(".//service")
+assert len(activities) == 1 and activities[0].get(ns + "name") == ".MainActivity"
+assert activities[0].get(ns + "exported") == "true", "Only the launcher activity may be exported"
+assert len(services) == 1 and services[0].get(ns + "name") == ".StorykMessagingService"
+assert services[0].get(ns + "exported") == "false", "FCM service must remain private"
+for component in manifest_root.findall(".//receiver") + manifest_root.findall(".//provider"):
+    assert component.get(ns + "exported") != "true", "Unexpected exported receiver/provider"
+
+
 
 main_source = (root / "java/com/storyk/app/MainActivity.kt").read_text(encoding="utf-8")
 assert "12 * 1024 * 1024" in main_source, "remote image download cap missing"
