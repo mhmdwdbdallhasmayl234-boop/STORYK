@@ -28,6 +28,10 @@ assert.match(source, /DELETE FROM api_rate_limits WHERE window_start < \?/, "sta
 assert.match(source, /AbortSignal\.timeout\(10000\)/, "OAuth request timeout missing");
 assert.match(source, /AbortSignal\.timeout\(15000\)/, "FCM send timeout missing");
 assert.match(source, /invalid_segment/, "admin push segment must be constrained");
+assert.match(source, /admin-send-push", 5/, "authenticated push sends must be rate limited");
+assert.match(source, /sendPush\(pushRequest, env, true\)/, "internal import notification must use the trusted internal path");
+assert.match(source, /DELETE FROM device_tokens WHERE updated_at < \?/, "stale device registrations must be pruned");
+assert.match(source, /120 \* 24 \* 60 \* 60 \* 1000/, "device token retention window must be bounded");
 
 assert.ok(source.includes("https://firebaseappcheck.googleapis.com/v1/jwks"), "Firebase App Check JWKS endpoint missing");
 assert.match(source, /crypto\.subtle\.verify\(/, "App Check JWT signature must be cryptographically verified");
