@@ -345,11 +345,18 @@ async function importChunk(request: Request, env: Env): Promise<Response> {
         (!Number.isSafeInteger(item.id) || item.id < 0)) {
       return json({ error: `invalid_status_id_${i}`, expected: "non-negative integer" }, 400);
     }
+    // Fence every write in SQL itself: a lease can expire or be acquired by
+    // another importer after the renewal query but before this INSERT executes.
     statements.push(env.DB.prepare(
-      "INSERT OR REPLACE INTO content_items(version,kind,item_id,sort_order,payload_json) VALUES(?,?,?,?,?)"
-    ).bind(version, data.kind, itemId, data.offset + i, JSON.stringify(item)));
+      "INSERT OR REPLACE INTO content_items(version,kind,item_id,sort_order,payload_json) " +
+      "SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM import_locks WHERE lock_id=1 AND version=? AND lease_until>=?)"
+    ).bind(version, data.kind, itemId, data.offset + i, JSON.stringify(item), version, Date.now()));
   }
   for (let i = 0; i < statements.length; i += 40) await env.DB.batch(statements.slice(i, i + 40));
+  const stillOwnsLease = await env.DB.prepare(
+    "SELECT 1 AS owned FROM import_locks WHERE lock_id=1 AND version=? AND lease_until>=?"
+  ).bind(version, Date.now()).first<{owned:number}>();
+  if (!stillOwnsLease) return json({ error: "import_lock_expired" }, 409);
   return json({ ok: true, kind: data.kind, received: data.items.length });
 }
 
