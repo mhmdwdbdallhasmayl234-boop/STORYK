@@ -6,8 +6,9 @@ manifest = root / "AndroidManifest.xml"
 push = root / "java/com/storyk/app/StorykPush.kt"
 backup = root / "res/xml/backup_rules.xml"
 extract = root / "res/xml/data_extraction_rules.xml"
+gradle = root.parent.parent / "build.gradle.kts"
 
-for path in (manifest, push, backup, extract):
+for path in (manifest, push, backup, extract, gradle):
     if not path.is_file():
         raise SystemExit(f"Missing security artifact: {path}")
 
@@ -25,6 +26,14 @@ assert 'getSharedPreferences("storyk_push", Context.MODE_PRIVATE)' in source
 assert 'private fun migrateLegacyPushToken(context: Context)' in source
 assert 'pushTokenPreferences(context).edit().putString("fcm_token", token)' in source
 assert 'legacy.edit().remove("fcm_token").apply()' in source
+
+assert "firebase-appcheck-playintegrity" in gradle.read_text(encoding="utf-8")
+assert "PlayIntegrityAppCheckProviderFactory.getInstance()" in source
+assert "FirebaseAppCheck.getInstance().getAppCheckToken(false)" in source
+assert 'setRequestProperty("X-Firebase-AppCheck", appCheckToken)' in source
+assert 'postWithAppCheck("/api/v1/devices/register", token)' in source
+assert 'postWithAppCheck("/api/v1/devices/unregister", old)' in source
+
 assert 'getSharedPreferences("storyk", Context.MODE_PRIVATE).edit().putString("fcm_token", token)' not in source
 
 backup_root = ET.parse(backup).getroot()
