@@ -418,7 +418,7 @@ async function deviceRegister(request:Request,env:Env):Promise<Response>{
   if (!(await appCheckAllowed(request, env))) return json({ error: "app_check_required" }, 401);
   const d=await readJson(request, 8 * 1024);
   const token=typeof d?.token==="string"?d.token.trim():"";
-  if(token.length<100||token.length>4096||!/^[\\x21-\\x7E]+$/.test(token))return json({error:"invalid_token"},400);
+  if(token.length<100||token.length>4096||!/^[\x21-\x7E]+$/.test(token))return json({error:"invalid_token"},400);
   // The app currently supports the global audience only; never let public clients
   // create arbitrary segments that affect administrative notification targeting.
   if (d.segment !== undefined && d.segment !== "all") return json({error:"invalid_segment"},400);
@@ -430,7 +430,7 @@ async function deviceUnregister(request:Request,env:Env):Promise<Response>{
   if (!(await appCheckAllowed(request, env))) return json({ error: "app_check_required" }, 401);
   const d=await readJson(request, 8 * 1024);
   const token=typeof d?.token==="string"?d.token.trim():"";
-  if(token.length<100||token.length>4096||!/^[\\x21-\\x7E]+$/.test(token))return json({error:"invalid_token"},400);
+  if(token.length<100||token.length>4096||!/^[\x21-\x7E]+$/.test(token))return json({error:"invalid_token"},400);
   await env.DB.prepare("DELETE FROM device_tokens WHERE token=?").bind(token).run();
   // Same response whether the token existed or not; do not expose registration state.
   return json({ok:true});
