@@ -3,10 +3,31 @@ import xml.etree.ElementTree as ET
 
 root = Path("storyk_native/app/src/main")
 push = root / "java/com/storyk/app/StorykPush.kt"
+main = root / "java/com/storyk/app/MainActivity.kt"
 manifest = root / "AndroidManifest.xml"
 gradle = root.parent.parent / "build.gradle.kts"
 if not push.is_file() or not manifest.is_file() or not gradle.is_file():
     raise SystemExit("Native STORYK sources are missing; refusing to apply security patch.")
+
+# Ensure the native activity initializes push/App Check and handles notification permission results.
+main_source = main.read_text(encoding="utf-8")
+if "StorykPush.initialize(this)" not in main_source:
+    on_create = "        super.onCreate(savedInstanceState)\\n"
+    if main_source.count(on_create) != 1:
+        raise SystemExit("MainActivity onCreate anchor missing or ambiguous.")
+    main_source = main_source.replace(on_create, on_create + "        StorykPush.initialize(this)\\n", 1)
+if "StorykPush.permissionResult(this" not in main_source:
+    on_create_decl = "    override fun onCreate(savedInstanceState: Bundle?) {"
+    callback = """    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 7301) StorykPush.permissionResult(this, grantResults.isNotEmpty() && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED)
+    }
+
+"""
+    if main_source.count(on_create_decl) != 1:
+        raise SystemExit("MainActivity onCreate declaration missing or ambiguous.")
+    main_source = main_source.replace(on_create_decl, callback + on_create_decl, 1)
+main.write_text(main_source, encoding="utf-8")
 
 # Keep the FCM registration token out of Android cloud/device backups.
 push.write_text(r"""package com.storyk.app
