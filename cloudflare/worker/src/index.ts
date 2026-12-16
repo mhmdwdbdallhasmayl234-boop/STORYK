@@ -87,7 +87,7 @@ async function authorized(request: Request, env: Env): Promise<boolean> {
 
 async function readJson(request: Request, maxBytes = 512 * 1024): Promise<any | null> {
   const contentLength = request.headers.get("content-length");
-  if (contentLength !== null && (!/^\\d+$/.test(contentLength) || Number(contentLength) > maxBytes)) return null;
+  if (contentLength !== null && (!/^\d+$/.test(contentLength) || Number(contentLength) > maxBytes)) return null;
   if (!request.body) return null;
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
