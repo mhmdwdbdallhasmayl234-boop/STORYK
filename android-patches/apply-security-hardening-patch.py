@@ -12,10 +12,10 @@ if not push.is_file() or not manifest.is_file() or not gradle.is_file():
 # Ensure the native activity initializes push/App Check and handles notification permission results.
 main_source = main.read_text(encoding="utf-8")
 if "StorykPush.initialize(this)" not in main_source:
-    on_create = "        super.onCreate(savedInstanceState)\\n"
+    on_create = "        super.onCreate(savedInstanceState)\n"
     if main_source.count(on_create) != 1:
         raise SystemExit("MainActivity onCreate anchor missing or ambiguous.")
-    main_source = main_source.replace(on_create, on_create + "        StorykPush.initialize(this)\\n", 1)
+    main_source = main_source.replace(on_create, on_create + "        StorykPush.initialize(this)\n", 1)
 if "StorykPush.permissionResult(this" not in main_source:
     on_create_decl = "    override fun onCreate(savedInstanceState: Bundle?) {"
     callback = """    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
