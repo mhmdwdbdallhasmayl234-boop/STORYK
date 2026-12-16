@@ -85,7 +85,16 @@ async function authorized(request: Request, env: Env): Promise<boolean> {
   const x = new Uint8Array(a), y = new Uint8Array(b);
   let diff = 0;
   for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
-  return diff === 0;
+  const valid = diff === 0;
+  // Throttle failed admin-token guesses without limiting legitimate bulk imports.
+  if (!valid) {
+    try {
+      await rateLimited(request, env, "admin-auth-fail", 10);
+    } catch {
+      // Authentication still fails closed if the limiter's storage is unavailable.
+    }
+  }
+  return valid;
 }
 
 async function readJson(request: Request, maxBytes = 512 * 1024): Promise<any | null> {
