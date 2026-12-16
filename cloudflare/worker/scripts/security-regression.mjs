@@ -26,6 +26,11 @@ assert.match(source, /invalid_import_manifest/, "import manifest validation miss
 assert.match(source, /if \(active\?\.value === version\) return json\(\{ error: "version_already_active" \}, 409\)/,
   "import must never delete the active content version");
 assert.match(source, /chunk_out_of_range/, "import chunks must stay within declared item counts");
+assert.match(source, /INSERT INTO import_locks\(lock_id,version,lease_until\)/, "imports must acquire a single D1 lease before touching shared staging state");
+assert.match(source, /another_import_in_progress/, "parallel import starts must be rejected");
+assert.match(source, /import_lock_expired/, "expired or superseded import leases must reject chunks and commits");
+assert.match(source, /import_lock_lost_before_publish/, "an import that loses its lease must not publish");
+assert.match(source, /EXISTS \(SELECT 1 FROM import_locks WHERE lock_id=1 AND version=\? AND lease_until>=\?\)/, "publication must be conditional on retaining the import lease");
 assert.match(source, /statuses: 50000/, "status import upper bound missing");
 assert.match(source, /async scheduled\(/, "rate-limit cleanup scheduled handler missing");
 assert.match(source, /DELETE FROM api_rate_limits WHERE window_start < \?/, "stale rate-limit buckets must be cleaned");
