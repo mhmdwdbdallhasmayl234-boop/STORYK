@@ -39,6 +39,8 @@ assert.ok(source.includes("https://firebaseappcheck.googleapis.com/v1/jwks"), "F
 assert.match(source, /crypto\.subtle\.verify\(/, "App Check JWT signature must be cryptographically verified");
 assert.match(source, /claims\.iss/, "App Check issuer must be checked");
 assert.match(source, /claims\.sub !== appId/, "App Check app ID must be pinned");
+assert.match(source, /claims\.iat < now - 2 \* 60 \* 60/, "App Check token issue time must be recent");
+assert.match(source, /claims\.exp - claims\.iat > 60 \* 60/, "App Check token lifetime must not exceed one hour");
 assert.ok(source.includes("projects/${projectNumber}"), "App Check audience must be pinned to the Firebase project");
 assert.equal((source.match(/appCheckAllowed\(request, env\)/g) || []).length, 2, "both device endpoints must enforce App Check rollout policy");
 assert.match(wrangler, /FIREBASE_PROJECT_NUMBER = "822881907977"/, "Firebase project number configuration missing");
