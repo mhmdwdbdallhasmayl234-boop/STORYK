@@ -89,9 +89,10 @@ async function authorized(request: Request, env: Env): Promise<boolean> {
   // Throttle failed admin-token guesses without limiting legitimate bulk imports.
   if (!valid) {
     try {
-      await rateLimited(request, env, "admin-auth-fail", 10);
+      if (await rateLimited(request, env, "admin-auth-fail", 10)) return false;
     } catch {
       // Authentication still fails closed if the limiter's storage is unavailable.
+      return false;
     }
   }
   return valid;
