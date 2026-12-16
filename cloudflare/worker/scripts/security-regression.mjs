@@ -9,6 +9,7 @@ assert.match(source, /async function authorized\(/, "admin authorization must be
 assert.equal((source.match(/!\s*\(\s*await\s+authorized\(request,\s*env\)\s*\)/g) || []).length, 5,
   "all five admin routes must await authorization");
 assert.match(source, /crypto\.subtle\.digest\("SHA-256"/, "admin token comparison must not use a plain string comparison");
+assert.match(source, /admin-auth-fail", 10/, "failed administrative authentication attempts must be throttled");
 assert.match(source, /async function rateLimited\(/, "public device endpoints must be rate limited");
 assert.match(source, /device-register", 20/, "device registration limit missing");
 assert.match(source, /device-unregister", 20/, "device unregistration limit missing");
