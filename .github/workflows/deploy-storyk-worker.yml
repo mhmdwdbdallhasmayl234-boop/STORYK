@@ -55,6 +55,9 @@ jobs:
           database_name = "storyk-db"
           database_id = "$DB_ID"
           migrations_dir = "migrations"
+
+          [triggers]
+          crons = ["17 3 * * *"]
           EOF
           npx wrangler d1 migrations apply storyk-db --remote
           printf '%s' "$STORYK_ADMIN_TOKEN" | npx wrangler secret put ADMIN_TOKEN
