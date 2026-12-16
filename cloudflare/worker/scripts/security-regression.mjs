@@ -22,6 +22,7 @@ assert.equal((source.match(/!\/\^\[\\x21-\\x7E\]\+\$\/.test\(token\)/g) || []).l
 assert.match(source, /response = json\(\{ error: "internal_error" \}, 500\)/, "internal errors must not leak exception details");
 assert.match(migration, /CREATE TABLE IF NOT EXISTS api_rate_limits/, "rate-limit migration missing");
 assert.match(importLockMigration, /CREATE TABLE IF NOT EXISTS import_locks/, "serialized import lock migration missing");
+assert.match(importLockMigration, /lock_token TEXT NOT NULL/, "import lock migration must add a unique fencing token field");
 assert.match(importLockMigration, /CHECK \(lock_id = 1\)/, "only one global import lock may exist");
 assert.match(importLockMigration, /lease_until INTEGER NOT NULL/, "import lock must expire if an import is abandoned");
 assert.match(source, /request\.body\.getReader\(\)/, "request bodies must be read with a bounded stream");
@@ -32,9 +33,11 @@ assert.match(source, /if \(active\?\.value === version\) return json\(\{ error: 
 assert.match(source, /chunk_out_of_range/, "import chunks must stay within declared item counts");
 assert.match(source, /another_import_in_progress/, "parallel import starts must be rejected");
 assert.match(source, /import_lock_expired/, "expired or superseded import leases must reject chunks and commits");
-assert.match(source, /INSERT OR REPLACE INTO content_items.*lock_token=\\? AND lease_until/s,
-assert.match(source, /const stillOwnsLease = await env\.DB\.prepare\(/,
-  "chunk endpoint must detect lease loss after its write batch");
+assert.ok(source.includes("INSERT INTO import_locks(lock_id,version,lease_until,lock_token)"), "imports must acquire a unique fencing token");
+assert.ok(source.includes("lock_token=excluded.lock_token"), "lease takeover must rotate the fencing token");
+assert.ok(source.includes("data?.lockToken"), "chunk and commit requests must present the fencing token");
+assert.ok(source.includes("AND lock_token=? AND lease_until>=?"), "chunk writes and publication must be fenced by the unique token");
+assert.ok(source.includes("const stillOwnsLease = await env.DB.prepare("), "chunk endpoint must detect lease loss after its write batch");
 assert.match(source, /import_lock_lost_before_publish/, "an import that loses its lease must not publish");
 assert.match(source, /statuses: 50000/, "status import upper bound missing");
 assert.match(source, /async scheduled\(/, "rate-limit cleanup scheduled handler missing");
