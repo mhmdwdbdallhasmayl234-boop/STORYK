@@ -48,6 +48,7 @@ jobs:
         run: |
           test -n "$GOOGLE_SERVICES_JSON"
           python3 android-patches/apply-firebase-sdk-patch.py
+          python3 android-patches/apply-push-notifications-patch.py
           python3 android-patches/apply-security-hardening-patch.py
           python3 android-patches/verify-security-hardening.py
       - name: Set up JDK 17
