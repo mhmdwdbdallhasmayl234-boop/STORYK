@@ -206,15 +206,32 @@ class StorykMessagingService : FirebaseMessagingService() {
 """, encoding="utf-8")
 
 gradle_text = gradle.read_text(encoding="utf-8")
-firebase_marker = '    implementation("com.google.firebase:firebase-messaging")'
-if "firebase-appcheck-playintegrity" not in gradle_text:
-    if gradle_text.count(firebase_marker) != 1:
-        raise SystemExit("Firebase Messaging Gradle dependency anchor missing or ambiguous.")
+if "firebase-bom" not in gradle_text:
+    marker = "dependencies {"
+    if marker not in gradle_text:
+        raise SystemExit("Android Gradle dependencies block missing.")
     gradle_text = gradle_text.replace(
-        firebase_marker,
-        firebase_marker + '\n    implementation("com.google.firebase:firebase-appcheck-playintegrity")',
+        marker,
+        marker + '\\n    implementation(platform("com.google.firebase:firebase-bom:34.0.0"))' +
+        '\\n    implementation("com.google.firebase:firebase-messaging")' +
+        '\\n    implementation("com.google.firebase:firebase-appcheck-playintegrity")',
         1
     )
+else:
+    if 'implementation("com.google.firebase:firebase-messaging")' not in gradle_text:
+        marker = '    implementation(platform("com.google.firebase:firebase-bom:34.0.0"))'
+        if marker not in gradle_text:
+            raise SystemExit("Firebase BoM dependency anchor missing.")
+        gradle_text = gradle_text.replace(
+            marker, marker + '\\n    implementation("com.google.firebase:firebase-messaging")', 1
+        )
+    if "firebase-appcheck-playintegrity" not in gradle_text:
+        marker = '    implementation("com.google.firebase:firebase-messaging")'
+        if marker not in gradle_text:
+            raise SystemExit("Firebase Messaging Gradle dependency anchor missing.")
+        gradle_text = gradle_text.replace(
+            marker, marker + '\\n    implementation("com.google.firebase:firebase-appcheck-playintegrity")', 1
+        )
 gradle.write_text(gradle_text, encoding="utf-8")
 
 xml = manifest.read_text(encoding="utf-8")
