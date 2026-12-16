@@ -14,7 +14,8 @@ permissions:
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    # Manual dispatches are also restricted to main: never deploy an unreviewed branch.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
