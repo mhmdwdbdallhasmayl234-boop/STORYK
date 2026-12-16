@@ -289,6 +289,14 @@ async function startImport(request: Request, env: Env): Promise<Response> {
   // Reusing active_version here would erase live content before the replacement is ready.
   const active = await env.DB.prepare("SELECT value FROM app_meta WHERE key='active_version'").first<{value:string}>();
   if (active?.value === version) return json({ error: "version_already_active" }, 409);
+  // Serialize imports because all import requests share one staging manifest.
+  const lockNow = Date.now();
+  const acquired = await env.DB.prepare(
+    "INSERT INTO import_locks(lock_id,version,lease_until) VALUES(1,?,?) " +
+    "ON CONFLICT(lock_id) DO UPDATE SET version=excluded.version, lease_until=excluded.lease_until " +
+    "WHERE import_locks.lease_until < ? RETURNING version"
+  ).bind(version, lockNow + 15 * 60 * 1000, lockNow).first<{version:string}>();
+  if (!acquired) return json({ error: "another_import_in_progress" }, 409);
   await env.DB.batch([
     env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) VALUES ('staging_version', ?)").bind(version),
     env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) VALUES ('staging_categories', ?)").bind(String(counts.categories)),
@@ -310,6 +318,12 @@ async function importChunk(request: Request, env: Env): Promise<Response> {
       !Number.isSafeInteger(data.offset) || data.offset < 0) {
     return json({ error: "invalid_chunk" }, 400);
   }
+  const lockNow = Date.now();
+  const lock = await env.DB.prepare("SELECT version, lease_until FROM import_locks WHERE lock_id=1").first<{version:string;lease_until:number}>();
+  if (!lock || lock.version !== version || lock.lease_until < lockNow) return json({ error: "import_lock_expired" }, 409);
+  const renewed = await env.DB.prepare("UPDATE import_locks SET lease_until=? WHERE lock_id=1 AND version=? AND lease_until>=? RETURNING version")
+    .bind(lockNow + 15 * 60 * 1000, version, lockNow).first<{version:string}>();
+  if (!renewed) return json({ error: "import_lock_expired" }, 409);
   const staging = await env.DB.prepare("SELECT value FROM app_meta WHERE key='staging_version'").first<{value:string}>();
   if (!staging || staging.value !== version) return json({ error: "staging_version_mismatch" }, 409);
   const expectedRow = await env.DB.prepare("SELECT value FROM app_meta WHERE key=?")
@@ -342,8 +356,15 @@ async function importChunk(request: Request, env: Env): Promise<Response> {
 async function commitImport(request: Request, env: Env): Promise<Response> {
   if (!(await authorized(request, env))) return json({ error: "unauthorized" }, 401);
   const data = await readJson(request);
+  const importVersion = String(data?.version || "");
+  const lockNow = Date.now();
+  const lock = await env.DB.prepare("SELECT version, lease_until FROM import_locks WHERE lock_id=1").first<{version:string;lease_until:number}>();
+  if (!importVersion || !lock || lock.version !== importVersion || lock.lease_until < lockNow) return json({ error: "import_lock_expired" }, 409);
+  const renewed = await env.DB.prepare("UPDATE import_locks SET lease_until=? WHERE lock_id=1 AND version=? AND lease_until>=? RETURNING version")
+    .bind(lockNow + 15 * 60 * 1000, importVersion, lockNow).first<{version:string}>();
+  if (!renewed) return json({ error: "import_lock_expired" }, 409);
   const staging = await env.DB.prepare("SELECT value FROM app_meta WHERE key='staging_version'").first<{value:string}>();
-  if (!data?.version || !staging || staging.value !== String(data.version)) return json({ error: "staging_version_mismatch" }, 409);
+  if (!staging || staging.value !== importVersion) return json({ error: "staging_version_mismatch" }, 409);
   const rows = await env.DB.prepare(
     "SELECT kind, COUNT(*) AS total FROM content_items WHERE version=? GROUP BY kind"
   ).bind(String(data.version)).all<{kind:string;total:number}>();
@@ -369,12 +390,17 @@ async function commitImport(request: Request, env: Env): Promise<Response> {
     newlyAdded = Number(expected.statuses || 0) + Number(expected.photoStatuses || 0);
   }
   const updatedAt = new Date().toISOString();
+  // Publish only while this import still owns the live lease.
+  const publishNow = Date.now();
   await env.DB.batch([
-    env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) VALUES ('active_version', ?)").bind(String(data.version)),
-    env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) VALUES ('updated_at', ?)").bind(updatedAt),
-    env.DB.prepare("DELETE FROM content_items WHERE version <> ?").bind(String(data.version)),
-    env.DB.prepare("DELETE FROM app_meta WHERE key LIKE 'staging_%'"),
+    env.DB.prepare("UPDATE app_meta SET value=? WHERE key='active_version' AND EXISTS (SELECT 1 FROM import_locks WHERE lock_id=1 AND version=? AND lease_until>=?)").bind(importVersion, importVersion, publishNow),
+    env.DB.prepare("UPDATE app_meta SET value=? WHERE key='updated_at' AND EXISTS (SELECT 1 FROM import_locks WHERE lock_id=1 AND version=? AND lease_until>=?)").bind(updatedAt, importVersion, publishNow),
+    env.DB.prepare("DELETE FROM content_items WHERE version <> ? AND EXISTS (SELECT 1 FROM import_locks WHERE lock_id=1 AND version=? AND lease_until>=?)").bind(importVersion, importVersion, publishNow),
+    env.DB.prepare("DELETE FROM app_meta WHERE key LIKE 'staging_%' AND EXISTS (SELECT 1 FROM import_locks WHERE lock_id=1 AND version=? AND lease_until>=?)").bind(importVersion, importVersion, publishNow),
+    env.DB.prepare("DELETE FROM import_locks WHERE lock_id=1 AND version=?").bind(importVersion),
   ]);
+  const published = await env.DB.prepare("SELECT value FROM app_meta WHERE key='active_version'").first<{value:string}>();
+  if (published?.value !== importVersion) return json({ error: "import_lock_lost_before_publish" }, 409);
   await caches.default.delete(new Request(new URL("/api/v1/bootstrap", request.url).toString()));
   let notification: Record<string, unknown> = { skipped: true, reason: "no_new_statuses" };
   if (newlyAdded > 0) {
