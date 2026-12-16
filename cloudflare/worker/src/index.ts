@@ -2,6 +2,9 @@ export interface Env {
   DB: D1Database;
   ADMIN_TOKEN: string;
   FCM_SERVICE_ACCOUNT_JSON?: string;
+  FIREBASE_PROJECT_NUMBER?: string;
+  FIREBASE_APP_ID?: string;
+  APP_CHECK_ENFORCED?: string;
 }
 
 const json = (value: unknown, status = 200, headers: HeadersInit = {}) =>
@@ -13,7 +16,7 @@ const json = (value: unknown, status = 200, headers: HeadersInit = {}) =>
 const corsHeaders = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, POST, OPTIONS",
-  "access-control-allow-headers": "content-type, authorization, if-none-match",
+  "access-control-allow-headers": "content-type, authorization, if-none-match, x-firebase-appcheck",
   "access-control-max-age": "86400",
 };
 
@@ -133,6 +136,80 @@ async function rateLimited(request: Request, env: Env, route: string, limit: num
 function rateLimitResponse(): Response {
   return json({ error: "rate_limited", retryAfterSeconds: 60 }, 429, { "retry-after": "60" });
 }
+type AppCheckJwk = JsonWebKey & { kid?: string; alg?: string; use?: string };
+let appCheckJwksCache: { keys: AppCheckJwk[]; expiresAt: number } | null = null;
+
+function base64UrlBytes(value: string): Uint8Array {
+  if (!/^[A-Za-z0-9_-]+$/.test(value)) throw new Error("invalid_base64url");
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const binary = atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+
+async function appCheckJwks(forceRefresh = false): Promise<AppCheckJwk[]> {
+  if (!forceRefresh && appCheckJwksCache && appCheckJwksCache.expiresAt > Date.now()) {
+    return appCheckJwksCache.keys;
+  }
+  const response = await fetch("https://firebaseappcheck.googleapis.com/v1/jwks", {
+    headers: { accept: "application/json" },
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!response.ok) throw new Error("app_check_jwks_unavailable");
+  const data = await response.json() as { keys?: AppCheckJwk[] };
+  if (!Array.isArray(data.keys) || data.keys.length === 0) throw new Error("app_check_jwks_invalid");
+  const cacheControl = response.headers.get("cache-control") || "";
+  const maxAge = Number(cacheControl.match(/max-age=(\\d+)/i)?.[1] || 21600);
+  const ttlSeconds = Math.min(Math.max(Number.isFinite(maxAge) ? maxAge : 21600, 300), 21600);
+  appCheckJwksCache = { keys: data.keys, expiresAt: Date.now() + ttlSeconds * 1000 };
+  return data.keys;
+}
+
+async function verifyAppCheckToken(token: string, env: Env): Promise<boolean> {
+  try {
+    const projectNumber = env.FIREBASE_PROJECT_NUMBER || "";
+    const appId = env.FIREBASE_APP_ID || "";
+    if (!projectNumber || !appId || token.length > 8192) return false;
+    const parts = token.split(".");
+    if (parts.length !== 3) return false;
+    const header = JSON.parse(new TextDecoder().decode(base64UrlBytes(parts[0]))) as Record<string, unknown>;
+    const claims = JSON.parse(new TextDecoder().decode(base64UrlBytes(parts[1]))) as Record<string, unknown>;
+    if (header.alg !== "RS256" || header.typ !== "JWT" || typeof header.kid !== "string") return false;
+    const now = Math.floor(Date.now() / 1000);
+    const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+    if (claims.iss !== `https://firebaseappcheck.googleapis.com/${projectNumber}` ||
+        !audiences.includes(`projects/${projectNumber}`) ||
+        claims.sub !== appId ||
+        typeof claims.exp !== "number" || !Number.isFinite(claims.exp) || claims.exp <= now ||
+        typeof claims.iat !== "number" || !Number.isFinite(claims.iat) || claims.iat > now + 60) {
+      return false;
+    }
+    let keys = await appCheckJwks();
+    let jwk = keys.find((key) => key.kid === header.kid && key.kty === "RSA" && (!key.alg || key.alg === "RS256") && (!key.use || key.use === "sig"));
+    if (!jwk) {
+      keys = await appCheckJwks(true);
+      jwk = keys.find((key) => key.kid === header.kid && key.kty === "RSA" && (!key.alg || key.alg === "RS256") && (!key.use || key.use === "sig"));
+    }
+    if (!jwk) return false;
+    const publicKey = await crypto.subtle.importKey(
+      "jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]
+    );
+    return await crypto.subtle.verify(
+      "RSASSA-PKCS1-v1_5", publicKey, base64UrlBytes(parts[2]),
+      new TextEncoder().encode(parts[0] + "." + parts[1])
+    );
+  } catch {
+    return false;
+  }
+}
+
+// During rollout, old installed versions may omit the attestation header.
+// Once the new APK is distributed, set APP_CHECK_ENFORCED=true to reject them.
+async function appCheckAllowed(request: Request, env: Env): Promise<boolean> {
+  const token = request.headers.get("X-Firebase-AppCheck");
+  if (!token) return env.APP_CHECK_ENFORCED !== "true";
+  return verifyAppCheckToken(token, env);
+}
+
 
 
 const DEFAULT_UI_CONFIG = {
@@ -328,6 +405,7 @@ async function fcmToken(sa: any): Promise<string> {
 }
 async function deviceRegister(request:Request,env:Env):Promise<Response>{
   if (await rateLimited(request, env, "device-register", 20)) return rateLimitResponse();
+  if (!(await appCheckAllowed(request, env))) return json({ error: "app_check_required" }, 401);
   const d=await readJson(request, 8 * 1024);
   const token=typeof d?.token==="string"?d.token.trim():"";
   if(token.length<100||token.length>4096||!/^[\\x21-\\x7E]+$/.test(token))return json({error:"invalid_token"},400);
@@ -339,6 +417,7 @@ async function deviceRegister(request:Request,env:Env):Promise<Response>{
 }
 async function deviceUnregister(request:Request,env:Env):Promise<Response>{
   if (await rateLimited(request, env, "device-unregister", 20)) return rateLimitResponse();
+  if (!(await appCheckAllowed(request, env))) return json({ error: "app_check_required" }, 401);
   const d=await readJson(request, 8 * 1024);
   const token=typeof d?.token==="string"?d.token.trim():"";
   if(token.length<100||token.length>4096||!/^[\\x21-\\x7E]+$/.test(token))return json({error:"invalid_token"},400);
