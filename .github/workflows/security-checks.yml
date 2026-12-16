@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'cloudflare/worker/**'
+      - 'android-patches/**'
+      - 'STORYK-ANDROID-NATIVE-V24-VALIDATED.zip'
       - '.github/workflows/security-checks.yml'
   push:
     branches:
@@ -29,3 +31,16 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm run typecheck
       - run: node scripts/security-regression.mjs
+
+  android-security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract native source archive
+        run: |
+          unzip -q STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
+          test -d storyk_native
+      - name: Apply and verify Android security patch
+        run: |
+          python3 android-patches/apply-security-hardening-patch.py
+          python3 android-patches/verify-security-hardening.py
