@@ -46,16 +46,6 @@ jobs:
         run: |
           unzip -q STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
           test -d storyk_native
-      - name: Upload untouched native source for security review
-        uses: actions/upload-artifact@v4
-        with:
-          name: STORYK-native-security-review-source
-          path: |
-            storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
-            storyk_native/app/src/main/AndroidManifest.xml
-            storyk_native/app/build.gradle.kts
-          if-no-files-found: error
-          retention-days: 1
       - name: Configure Firebase and apply Android security patches
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
