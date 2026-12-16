@@ -26,9 +26,6 @@ bounded_helpers = """private fun readStorykBoundedBytes(input: java.io.InputStre
     return output.toByteArray()
 }
 
-private fun readStorykBoundedText(input: java.io.InputStream, maxBytes: Int): String =
-    readStorykBoundedBytes(input, maxBytes).toString(Charsets.UTF_8)
-
 """
 load_anchor = "class MainActivity : ComponentActivity() {"
 if "readStorykBoundedBytes" not in main_source:
@@ -40,8 +37,10 @@ old_body = 'val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use
 new_body = 'val body = connection.inputStream.use { readStorykBoundedText(it, 16 * 1024 * 1024) }'
 if old_body in main_source:
     main_source = main_source.replace(old_body, new_body, 1)
-elif new_body not in main_source:
-    raise SystemExit("Remote bootstrap body read anchor missing")
+elif "STORYK_API_BASE_URL" in main_source:
+    raise SystemExit("Remote bootstrap endpoint exists but its response-read pattern is unrecognized")
+else:
+    print("This native source has no remote bootstrap fetch; skipping that optional response cap.")
 
 old_photo = 'val connection = java.net.URL(photo.url).openConnection().apply {'
 new_photo = '''val photoUrl = java.net.URL(photo.url)
