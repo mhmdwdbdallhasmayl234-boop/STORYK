@@ -40,7 +40,7 @@ assert.ok(source.includes("data?.lockToken"), "chunk and commit requests must pr
 assert.ok(source.includes("AND lock_token=? AND lease_until>=?"), "chunk writes and publication must be fenced by the unique token");
 assert.ok(source.includes("const stillOwnsLease = await env.DB.prepare("), "chunk endpoint must detect lease loss after its write batch");
 assert.match(source, /import_lock_lost_before_publish/, "an import that loses its lease must not publish");
-assert.match(source, /DELETE FROM import_locks WHERE lock_id=1 AND version=\\? AND lock_token=\\? AND lease_until>=\\?/, "lock release must also be fenced by the unexpired lease");
+assert.ok(source.includes("DELETE FROM import_locks WHERE lock_id=1 AND version=? AND lock_token=? AND lease_until>=?"), "lock release must also be fenced by the unexpired lease");
 assert.match(source, /statuses: 50000/, "status import upper bound missing");
 assert.match(source, /async scheduled\(/, "rate-limit cleanup scheduled handler missing");
 assert.match(source, /DELETE FROM api_rate_limits WHERE window_start < \?/, "stale rate-limit buckets must be cleaned");
