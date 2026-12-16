@@ -30,7 +30,7 @@ private fun readStorykBoundedText(input: java.io.InputStream, maxBytes: Int): St
     readStorykBoundedBytes(input, maxBytes).toString(Charsets.UTF_8)
 
 """
-load_anchor = "private fun loadStorykData(context: Context): JSONObject {"
+load_anchor = "private const val STORYK_API_BASE_URL"
 if "readStorykBoundedBytes" not in main_source:
     if main_source.count(load_anchor) != 1:
         raise SystemExit("loadStorykData anchor missing or ambiguous")
