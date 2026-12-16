@@ -12,6 +12,8 @@ on:
       - 'security/**'
     paths:
       - 'cloudflare/worker/**'
+      - 'android-patches/**'
+      - 'STORYK-ANDROID-NATIVE-V24-VALIDATED.zip'
       - '.github/workflows/security-checks.yml'
 
 permissions:
@@ -42,5 +44,6 @@ jobs:
           test -d storyk_native
       - name: Apply and verify Android security patch
         run: |
+          python3 android-patches/apply-push-notifications-patch.py
           python3 android-patches/apply-security-hardening-patch.py
           python3 android-patches/verify-security-hardening.py
