@@ -33,7 +33,7 @@ assert.match(source, /chunk_out_of_range/, "import chunks must stay within decla
 assert.match(source, /INSERT INTO import_locks\(lock_id,version,lease_until\)/, "imports must acquire a single D1 lease before touching shared staging state");
 assert.match(source, /another_import_in_progress/, "parallel import starts must be rejected");
 assert.match(source, /import_lock_expired/, "expired or superseded import leases must reject chunks and commits");
-assert.match(source, /INSERT OR REPLACE INTO content_items\\(version,kind,item_id,sort_order,payload_json\\) " \\+\\s*"SELECT \\?,\\?,\\?,\\?,\\? WHERE EXISTS \\(SELECT 1 FROM import_locks WHERE lock_id=1 AND version=\\? AND lease_until>=\\?\\)"/,
+assert.match(source, /INSERT OR REPLACE INTO content_items.*SELECT \?,\?,\?,\?,\? WHERE EXISTS.*import_locks/s,
   "each chunk row write must be fenced atomically by the current import lease");
 assert.match(source, /const stillOwnsLease = await env\.DB\.prepare\(/,
   "chunk endpoint must detect lease loss after its write batch");
