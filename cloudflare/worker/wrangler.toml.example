@@ -9,5 +9,8 @@ database_name = "storyk-db"
 database_id = "REPLACE_WITH_D1_DATABASE_ID"
 migrations_dir = "migrations"
 
+[triggers]
+crons = ["17 3 * * *"]
+
 # Set the admin token as a Worker secret, never in this file:
 # npx wrangler secret put ADMIN_TOKEN
