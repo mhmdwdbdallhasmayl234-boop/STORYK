@@ -46,6 +46,10 @@ jobs:
         run: |
           unzip -q STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
           test -d storyk_native
+      - name: Apply the production Cloudflare content-sync code path for security testing
+        env:
+          STORYK_API_BASE_URL: https://storyk-api.mhmdwdbdallhasmayl234.workers.dev
+        run: python3 android-patches/apply-cloudflare-patch.py
       - name: Configure Firebase and apply Android security patches
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
