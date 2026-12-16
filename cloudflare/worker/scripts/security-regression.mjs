@@ -16,6 +16,8 @@ assert.match(source, /device-register", 20/, "device registration limit missing"
 assert.match(source, /device-unregister", 20/, "device unregistration limit missing");
 assert.match(source, /readJson\(request, 8 \* 1024\)/, "device request bodies must be bounded");
 assert.match(source, /invalid_segment/, "public clients must not set arbitrary notification segments");
+assert.equal((source.match(/!\/\^\[\\x21-\\x7E\]\+\$\/.test\(token\)/g) || []).length, 2,
+  "both device endpoints must accept printable ASCII FCM tokens using the correct character range");
 assert.match(source, /response = json\(\{ error: "internal_error" \}, 500\)/, "internal errors must not leak exception details");
 assert.match(migration, /CREATE TABLE IF NOT EXISTS api_rate_limits/, "rate-limit migration missing");
 assert.match(source, /request\.body\.getReader\(\)/, "request bodies must be read with a bounded stream");
