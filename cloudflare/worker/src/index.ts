@@ -383,7 +383,7 @@ async function commitImport(request: Request, env: Env): Promise<Response> {
           segment: "all",
         }),
       });
-      const pushResponse = await sendPush(pushRequest, env);
+      const pushResponse = await sendPush(pushRequest, env, true);
       notification = await pushResponse.json() as Record<string, unknown>;
     } catch {
       notification = { ok: false, error: "notification_send_failed" };
@@ -435,8 +435,10 @@ async function deviceUnregister(request:Request,env:Env):Promise<Response>{
   // Same response whether the token existed or not; do not expose registration state.
   return json({ok:true});
 }
-async function sendPush(request:Request,env:Env):Promise<Response>{
+async function sendPush(request:Request,env:Env,internalImport=false):Promise<Response>{
   if(!(await authorized(request,env)))return json({error:"unauthorized"},401);
+  // Bound authenticated notification volume too; a valid admin token must not enable push flooding.
+  if(!internalImport && await rateLimited(request, env, "admin-send-push", 5)) return rateLimitResponse();
   if(!env.FCM_SERVICE_ACCOUNT_JSON)return json({error:"fcm_service_account_not_configured"},503);
   const d=await readJson(request, 8 * 1024);
   const title=typeof d?.title==="string"?d.title.trim():"";
@@ -498,6 +500,11 @@ export default {
   },
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     const cutoff = Math.floor(Date.now() / 60000) - 1440;
-    ctx.waitUntil(env.DB.prepare("DELETE FROM api_rate_limits WHERE window_start < ?").bind(cutoff).run());
+    const staleDeviceCutoff = new Date(Date.now() - 120 * 24 * 60 * 60 * 1000).toISOString();
+    ctx.waitUntil(Promise.all([
+      env.DB.prepare("DELETE FROM api_rate_limits WHERE window_start < ?").bind(cutoff).run(),
+      // Remove abandoned FCM registrations so the token table cannot grow forever.
+      env.DB.prepare("DELETE FROM device_tokens WHERE updated_at < ?").bind(staleDeviceCutoff).run(),
+    ]));
   },
 };
