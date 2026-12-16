@@ -14,10 +14,10 @@ main_source = main.read_text(encoding="utf-8")
 # Bound remote content and image downloads to prevent memory exhaustion from oversized responses.
 # Ensure JSONObject is explicitly imported; this source's bootstrap helper uses it.
 if "import org.json.JSONObject" not in main_source:
-    package_line = "package com.storyk.app\\n"
+    package_line = "package com.storyk.app\n"
     if package_line not in main_source:
         raise SystemExit("MainActivity package declaration missing")
-    main_source = main_source.replace(package_line, package_line + "\\nimport org.json.JSONObject\\n", 1)
+    main_source = main_source.replace(package_line, package_line + "\nimport org.json.JSONObject\n", 1)
 
 bounded_helpers = """private fun readStorykBoundedBytes(input: java.io.InputStream, maxBytes: Int): ByteArray {
     val output = java.io.ByteArrayOutputStream()
