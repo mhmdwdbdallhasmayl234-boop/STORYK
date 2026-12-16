@@ -158,7 +158,7 @@ async function appCheckJwks(forceRefresh = false): Promise<AppCheckJwk[]> {
   const data = await response.json() as { keys?: AppCheckJwk[] };
   if (!Array.isArray(data.keys) || data.keys.length === 0) throw new Error("app_check_jwks_invalid");
   const cacheControl = response.headers.get("cache-control") || "";
-  const maxAge = Number(cacheControl.match(/max-age=(\\d+)/i)?.[1] || 21600);
+  const maxAge = Number(cacheControl.match(/max-age=(\d+)/i)?.[1] || 21600);
   const ttlSeconds = Math.min(Math.max(Number.isFinite(maxAge) ? maxAge : 21600, 300), 21600);
   appCheckJwksCache = { keys: data.keys, expiresAt: Date.now() + ttlSeconds * 1000 };
   return data.keys;
