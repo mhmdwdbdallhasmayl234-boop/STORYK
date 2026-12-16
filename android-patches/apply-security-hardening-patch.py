@@ -4,47 +4,218 @@ import xml.etree.ElementTree as ET
 root = Path("storyk_native/app/src/main")
 push = root / "java/com/storyk/app/StorykPush.kt"
 manifest = root / "AndroidManifest.xml"
-if not push.is_file() or not manifest.is_file():
+gradle = root.parent.parent / "build.gradle.kts"
+if not push.is_file() or not manifest.is_file() or not gradle.is_file():
     raise SystemExit("Native STORYK sources are missing; refusing to apply security patch.")
 
-src = push.read_text(encoding="utf-8")
-anchor = 'private const val STORYK_CHANNEL = "storyk_messages"'
-helper = '''private const val STORYK_CHANNEL = "storyk_messages"
+# Keep the FCM registration token out of Android cloud/device backups.
+push.write_text(r"""package com.storyk.app
 
-private fun pushTokenPreferences(context: Context) =
-    context.getSharedPreferences("storyk_push", Context.MODE_PRIVATE)
+import android.Manifest
+import android.app.Activity
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import com.google.firebase.appcheck.FirebaseAppCheck
+import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
+import com.google.firebase.messaging.FirebaseMessaging
+import com.google.firebase.messaging.FirebaseMessagingService
+import com.google.firebase.messaging.RemoteMessage
+import java.net.HttpURLConnection
+import java.net.URL
 
-private fun migrateLegacyPushToken(context: Context) {
-    val legacy = context.getSharedPreferences("storyk", Context.MODE_PRIVATE)
-    val oldToken = legacy.getString("fcm_token", null)
-    if (!oldToken.isNullOrBlank()) {
-        pushTokenPreferences(context).edit().putString("fcm_token", oldToken).apply()
-        legacy.edit().remove("fcm_token").apply()
+private const val STORYK_PUSH_API = "https://storyk-api.mhmdwdbdallhasmayl234.workers.dev"
+private const val STORYK_CHANNEL = "storyk_messages"
+
+object StorykPush {
+    @Volatile private var appCheckInitialized = false
+
+    @Synchronized
+    private fun ensureAppCheckProvider() {
+        if (appCheckInitialized) return
+        try {
+            FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
+                PlayIntegrityAppCheckProviderFactory.getInstance()
+            )
+            appCheckInitialized = true
+        } catch (_: Exception) {
+            // Registration falls back to legacy mode until server-side enforcement is enabled.
+        }
     }
-}'''
-if "private fun pushTokenPreferences(" not in src:
-    if src.count(anchor) != 1:
-        raise SystemExit("Push channel insertion anchor is missing or ambiguous.")
-    src = src.replace(anchor, helper, 1)
 
-src = src.replace(
-    '    fun initialize(context: Context) {\n        createChannel(context)',
-    '    fun initialize(context: Context) {\n        migrateLegacyPushToken(context)\n        createChannel(context)', 1)
-src = src.replace(
-    '            val old = prefs.getString("fcm_token", null)',
-    '            val old = pushTokenPreferences(context).getString("fcm_token", null)', 1)
-src = src.replace(
-    '            prefs.edit().remove("fcm_token").apply()',
-    '            pushTokenPreferences(context).edit().remove("fcm_token").apply()', 1)
-src = src.replace(
-    '        context.getSharedPreferences("storyk", Context.MODE_PRIVATE).edit().putString("fcm_token", token).apply()',
-    '        pushTokenPreferences(context).edit().putString("fcm_token", token).apply()', 1)
+    private fun pushTokenPreferences(context: Context) =
+        context.getSharedPreferences("storyk_push", Context.MODE_PRIVATE)
 
-if 'getSharedPreferences("storyk", Context.MODE_PRIVATE).edit().putString("fcm_token", token)' in src:
-    raise SystemExit("Legacy FCM token storage remains in StorykPush.kt.")
-if 'pushTokenPreferences(context).edit().putString("fcm_token", token)' not in src:
-    raise SystemExit("Could not verify FCM token is stored in the backup-excluded preferences file.")
-push.write_text(src, encoding="utf-8")
+    private fun migrateLegacyPushToken(context: Context) {
+        val legacy = context.getSharedPreferences("storyk", Context.MODE_PRIVATE)
+        val oldToken = legacy.getString("fcm_token", null)
+        if (!oldToken.isNullOrBlank()) {
+            pushTokenPreferences(context).edit().putString("fcm_token", oldToken).apply()
+            legacy.edit().remove("fcm_token").apply()
+        }
+    }
+
+    fun initialize(context: Context) {
+        migrateLegacyPushToken(context)
+        ensureAppCheckProvider()
+        createChannel(context)
+        val prefs = context.getSharedPreferences("storyk", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("notifications_enabled", true)) {
+            if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                if (context is Activity) context.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7301)
+            } else {
+                FirebaseMessaging.getInstance().token.addOnSuccessListener { register(context, it) }
+            }
+        } else {
+            val old = pushTokenPreferences(context).getString("fcm_token", null)
+            if (old != null) {
+                postWithAppCheck("/api/v1/devices/unregister", old) {
+                    pushTokenPreferences(context).edit().remove("fcm_token").apply()
+                }
+            }
+        }
+    }
+
+    fun setEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences("storyk", Context.MODE_PRIVATE).edit()
+            .putBoolean("notifications_enabled", enabled).apply()
+        ensureAppCheckProvider()
+        if (enabled) {
+            if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                if (context is Activity) context.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7301)
+            } else {
+                FirebaseMessaging.getInstance().token.addOnSuccessListener { register(context, it) }
+            }
+        } else {
+            val old = pushTokenPreferences(context).getString("fcm_token", null)
+            if (old != null) {
+                postWithAppCheck("/api/v1/devices/unregister", old) {
+                    pushTokenPreferences(context).edit().remove("fcm_token").apply()
+                }
+            }
+            FirebaseMessaging.getInstance().deleteToken()
+        }
+    }
+
+    fun permissionResult(context: Context, granted: Boolean) {
+        if (granted && context.getSharedPreferences("storyk", Context.MODE_PRIVATE).getBoolean("notifications_enabled", true)) {
+            ensureAppCheckProvider()
+            FirebaseMessaging.getInstance().token.addOnSuccessListener { register(context, it) }
+        }
+    }
+
+    fun register(context: Context, token: String) {
+        ensureAppCheckProvider()
+        if (!context.getSharedPreferences("storyk", Context.MODE_PRIVATE).getBoolean("notifications_enabled", true)) {
+            val old = pushTokenPreferences(context).getString("fcm_token", null)
+            if (old != null) {
+                postWithAppCheck("/api/v1/devices/unregister", old) {
+                    pushTokenPreferences(context).edit().remove("fcm_token").apply()
+                }
+            }
+            return
+        }
+        pushTokenPreferences(context).edit().putString("fcm_token", token).apply()
+        postWithAppCheck("/api/v1/devices/register", token)
+    }
+
+    private fun postWithAppCheck(path: String, token: String, onSuccess: (() -> Unit)? = null) {
+        ensureAppCheckProvider()
+        FirebaseAppCheck.getInstance().getAppCheckToken(false)
+            .addOnSuccessListener { appCheckToken ->
+                Thread {
+                    if (post(path, token, appCheckToken.token)) onSuccess?.invoke()
+                }.start()
+            }
+            .addOnFailureListener {
+                // Compatibility while APP_CHECK_ENFORCED is false. The Worker rejects
+                // missing tokens as soon as enforcement is enabled after APK rollout.
+                Thread {
+                    if (post(path, token, null)) onSuccess?.invoke()
+                }.start()
+            }
+    }
+
+    private fun post(path: String, token: String, appCheckToken: String?): Boolean {
+        var connection: HttpURLConnection? = null
+        return try {
+            connection = (URL(STORYK_PUSH_API + path).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 8000
+                readTimeout = 8000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                if (!appCheckToken.isNullOrBlank()) setRequestProperty("X-Firebase-AppCheck", appCheckToken)
+            }
+            val safe = org.json.JSONObject().put("token", token).put("segment", "all").toString()
+            connection.outputStream.use { it.write(safe.toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            if (status in 200..299) {
+                connection.inputStream?.close()
+                true
+            } else {
+                connection.errorStream?.close()
+                false
+            }
+        } catch (_: Exception) {
+            false
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    fun createChannel(context: Context) {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.createNotificationChannel(NotificationChannel(STORYK_CHANNEL, "رسائل استوريك", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "تنبيهات ورسائل تطبيق استوريك"
+            })
+        }
+    }
+}
+
+class StorykMessagingService : FirebaseMessagingService() {
+    override fun onNewToken(token: String) {
+        super.onNewToken(token)
+        StorykPush.register(this, token)
+    }
+
+    override fun onMessageReceived(message: RemoteMessage) {
+        super.onMessageReceived(message)
+        if (!getSharedPreferences("storyk", Context.MODE_PRIVATE).getBoolean("notifications_enabled", true)) return
+        StorykPush.createChannel(this)
+        val title = message.notification?.title ?: message.data["title"] ?: "رسالة من استوريك"
+        val body = message.notification?.body ?: message.data["body"] ?: ""
+        val open = PendingIntent.getActivity(
+            this, 7302, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0
+        )
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, STORYK_CHANNEL) else Notification.Builder(this)
+        val notification = builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(title).setContentText(body).setStyle(Notification.BigTextStyle().bigText(body))
+            .setAutoCancel(true).setContentIntent(open).build()
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.notify((System.currentTimeMillis() % Int.MAX_VALUE).toInt(), notification)
+    }
+}
+""", encoding="utf-8")
+
+gradle_text = gradle.read_text(encoding="utf-8")
+firebase_marker = '    implementation("com.google.firebase:firebase-messaging")'
+if "firebase-appcheck-playintegrity" not in gradle_text:
+    if gradle_text.count(firebase_marker) != 1:
+        raise SystemExit("Firebase Messaging Gradle dependency anchor missing or ambiguous.")
+    gradle_text = gradle_text.replace(
+        firebase_marker,
+        firebase_marker + '\n    implementation("com.google.firebase:firebase-appcheck-playintegrity")',
+        1
+    )
+gradle.write_text(gradle_text, encoding="utf-8")
 
 xml = manifest.read_text(encoding="utf-8")
 app_start = xml.find("<application ")
@@ -80,8 +251,7 @@ values.mkdir(parents=True, exist_ok=True)
 </data-extraction-rules>
 ''', encoding="utf-8")
 
-# Parse the manifest after writing to catch malformed XML before Gradle runs.
 ET.parse(manifest)
 ET.parse(values / "backup_rules.xml")
 ET.parse(values / "data_extraction_rules.xml")
-print("STORYK Android security patch applied: HTTPS-only, FCM token excluded from backups.")
+print("STORYK Android security patch applied: HTTPS-only, backup-excluded FCM token, Play Integrity App Check.")
