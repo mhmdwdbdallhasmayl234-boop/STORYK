@@ -12,6 +12,13 @@ if not push.is_file() or not manifest.is_file() or not gradle.is_file():
 # Ensure the native activity initializes push/App Check and handles notification permission results.
 main_source = main.read_text(encoding="utf-8")
 # Bound remote content and image downloads to prevent memory exhaustion from oversized responses.
+# Ensure JSONObject is explicitly imported; this source's bootstrap helper uses it.
+if "import org.json.JSONObject" not in main_source:
+    package_line = "package com.storyk.app\\n"
+    if package_line not in main_source:
+        raise SystemExit("MainActivity package declaration missing")
+    main_source = main_source.replace(package_line, package_line + "\\nimport org.json.JSONObject\\n", 1)
+
 bounded_helpers = """private fun readStorykBoundedBytes(input: java.io.InputStream, maxBytes: Int): ByteArray {
     val output = java.io.ByteArrayOutputStream()
     val buffer = ByteArray(8192)
@@ -24,6 +31,10 @@ bounded_helpers = """private fun readStorykBoundedBytes(input: java.io.InputStre
         output.write(buffer, 0, count)
     }
     return output.toByteArray()
+}
+
+private fun readStorykBoundedText(input: java.io.InputStream, maxBytes: Int): String {
+    return readStorykBoundedBytes(input, maxBytes).toString(Charsets.UTF_8)
 }
 
 """
