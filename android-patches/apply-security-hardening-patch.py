@@ -11,6 +11,64 @@ if not push.is_file() or not manifest.is_file() or not gradle.is_file():
 
 # Ensure the native activity initializes push/App Check and handles notification permission results.
 main_source = main.read_text(encoding="utf-8")
+# Bound remote content and image downloads to prevent memory exhaustion from oversized responses.
+bounded_helpers = """private fun readStorykBoundedBytes(input: java.io.InputStream, maxBytes: Int): ByteArray {
+    val output = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(8192)
+    var total = 0
+    while (true) {
+        val count = input.read(buffer)
+        if (count < 0) break
+        total += count
+        require(total <= maxBytes) { "Remote response exceeds the allowed size" }
+        output.write(buffer, 0, count)
+    }
+    return output.toByteArray()
+}
+
+private fun readStorykBoundedText(input: java.io.InputStream, maxBytes: Int): String =
+    readStorykBoundedBytes(input, maxBytes).toString(Charsets.UTF_8)
+
+"""
+load_anchor = "private fun loadStorykData(context: Context): JSONObject {"
+if "readStorykBoundedBytes" not in main_source:
+    if main_source.count(load_anchor) != 1:
+        raise SystemExit("loadStorykData anchor missing or ambiguous")
+    main_source = main_source.replace(load_anchor, bounded_helpers + load_anchor, 1)
+
+old_body = 'val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }'
+new_body = 'val body = connection.inputStream.use { readStorykBoundedText(it, 16 * 1024 * 1024) }'
+if old_body in main_source:
+    main_source = main_source.replace(old_body, new_body, 1)
+elif new_body not in main_source:
+    raise SystemExit("Remote bootstrap body read anchor missing")
+
+old_photo = 'connection = java.net.URL(photo.url).openConnection().apply {'
+new_photo = '''val photoUrl = java.net.URL(photo.url)
+            require(photo.url.length <= 2048 && photoUrl.protocol.equals("https", ignoreCase = true)) {
+                "Only bounded HTTPS image URLs are allowed"
+            }
+            connection = photoUrl.openConnection().apply {'''
+if old_photo in main_source:
+    main_source = main_source.replace(old_photo, new_photo, 1)
+elif "Only bounded HTTPS image URLs are allowed" not in main_source:
+    raise SystemExit("Remote photo URL anchor missing")
+
+old_decode = 'connection.getInputStream().use { stream -> bitmap = BitmapFactory.decodeStream(stream) }'
+new_decode = '''val declaredLength = connection.contentLengthLong
+            require(declaredLength <= 12L * 1024 * 1024) { "Image download exceeds the allowed size" }
+            val imageBytes = connection.getInputStream().use { readStorykBoundedBytes(it, 12 * 1024 * 1024) }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size, bounds)
+            require(bounds.outWidth in 1..8192 && bounds.outHeight in 1..8192) { "Image dimensions are invalid or too large" }
+            val sample = maxOf(1, maxOf(bounds.outWidth / 2048, bounds.outHeight / 2048))
+            val options = BitmapFactory.Options().apply { inSampleSize = sample }
+            bitmap = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size, options)'''
+if old_decode in main_source:
+    main_source = main_source.replace(old_decode, new_decode, 1)
+elif "Image dimensions are invalid or too large" not in main_source:
+    raise SystemExit("Remote image decode anchor missing")
+
 if "StorykPush.initialize(this)" not in main_source:
     on_create = "        super.onCreate(savedInstanceState)\n"
     if main_source.count(on_create) != 1:
