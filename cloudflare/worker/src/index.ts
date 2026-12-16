@@ -285,6 +285,10 @@ async function startImport(request: Request, env: Env): Promise<Response> {
   }
   const total = counts.categories + counts.statuses + counts.photoStatuses;
   if (!Number.isSafeInteger(total) || total > 60000) return json({ error: "invalid_counts" }, 400);
+  // Never stage over the active snapshot: startImport deletes rows for its version.
+  // Reusing active_version here would erase live content before the replacement is ready.
+  const active = await env.DB.prepare("SELECT value FROM app_meta WHERE key='active_version'").first<{value:string}>();
+  if (active?.value === version) return json({ error: "version_already_active" }, 409);
   await env.DB.batch([
     env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) VALUES ('staging_version', ?)").bind(version),
     env.DB.prepare("INSERT OR REPLACE INTO app_meta(key,value) VALUES ('staging_categories', ?)").bind(String(counts.categories)),
