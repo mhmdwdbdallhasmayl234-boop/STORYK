@@ -138,6 +138,11 @@ jobs:
           compatibility_date = "2026-12-01"
           workers_dev = true
 
+          [vars]
+          FIREBASE_PROJECT_NUMBER = "822881907977"
+          FIREBASE_APP_ID = "1:822881907977:android:c2dc06f5a6e98f107b8fd8"
+          APP_CHECK_ENFORCED = "false"
+
           [[d1_databases]]
           binding = "DB"
           database_name = "storyk-db"
