@@ -35,7 +35,7 @@ assert.match(source, /another_import_in_progress/, "parallel import starts must 
 assert.match(source, /import_lock_expired/, "expired or superseded import leases must reject chunks and commits");
 assert.match(source, /INSERT OR REPLACE INTO content_items\\(version,kind,item_id,sort_order,payload_json\\) " \\+\\s*"SELECT \\?,\\?,\\?,\\?,\\? WHERE EXISTS \\(SELECT 1 FROM import_locks WHERE lock_id=1 AND version=\\? AND lease_until>=\\?\\)"/,
   "each chunk row write must be fenced atomically by the current import lease");
-assert.match(source, /const stillOwnsLease = await env\\.DB\\.prepare\\(/,
+assert.match(source, /const stillOwnsLease = await env\.DB\.prepare\(/,
   "chunk endpoint must detect lease loss after its write batch");
 assert.match(source, /import_lock_lost_before_publish/, "an import that loses its lease must not publish");
 assert.match(source, /EXISTS \(SELECT 1 FROM import_locks WHERE lock_id=1 AND version=\? AND lease_until>=\?\)/, "publication must be conditional on retaining the import lease");
