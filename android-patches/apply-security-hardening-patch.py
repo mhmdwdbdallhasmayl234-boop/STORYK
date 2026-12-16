@@ -126,19 +126,25 @@ object StorykPush {
 
     private fun postWithAppCheck(path: String, token: String, onSuccess: (() -> Unit)? = null) {
         ensureAppCheckProvider()
-        FirebaseAppCheck.getInstance().getAppCheckToken(false)
-            .addOnSuccessListener { appCheckToken ->
-                Thread {
-                    if (post(path, token, appCheckToken.token)) onSuccess?.invoke()
-                }.start()
-            }
-            .addOnFailureListener {
-                // Compatibility while APP_CHECK_ENFORCED is false. The Worker rejects
-                // missing tokens as soon as enforcement is enabled after APK rollout.
-                Thread {
-                    if (post(path, token, null)) onSuccess?.invoke()
-                }.start()
-            }
+        try {
+            FirebaseAppCheck.getInstance().getAppCheckToken(false)
+                .addOnSuccessListener { appCheckToken ->
+                    Thread {
+                        if (post(path, token, appCheckToken.token)) onSuccess?.invoke()
+                    }.start()
+                }
+                .addOnFailureListener {
+                    // Compatibility while APP_CHECK_ENFORCED is false. The Worker rejects
+                    // missing tokens as soon as enforcement is enabled after APK rollout.
+                    Thread {
+                        if (post(path, token, null)) onSuccess?.invoke()
+                    }.start()
+                }
+        } catch (_: Exception) {
+            Thread {
+                if (post(path, token, null)) onSuccess?.invoke()
+            }.start()
+        }
     }
 
     private fun post(path: String, token: String, appCheckToken: String?): Boolean {
