@@ -190,7 +190,8 @@ async function verifyAppCheckToken(token: string, env: Env): Promise<boolean> {
         !audiences.includes(`projects/${projectNumber}`) ||
         claims.sub !== appId ||
         typeof claims.exp !== "number" || !Number.isFinite(claims.exp) || claims.exp <= now ||
-        typeof claims.iat !== "number" || !Number.isFinite(claims.iat) || claims.iat > now + 60) {
+        typeof claims.iat !== "number" || !Number.isFinite(claims.iat) || claims.iat > now + 60 ||
+        claims.iat < now - 2 * 60 * 60 || claims.exp <= claims.iat || claims.exp - claims.iat > 60 * 60) {
       return false;
     }
     let keys = await appCheckJwks();
