@@ -15,4 +15,15 @@ assert.match(source, /readJson\(request, 8 \* 1024\)/, "device request bodies mu
 assert.match(source, /invalid_segment/, "public clients must not set arbitrary notification segments");
 assert.match(source, /response = json\(\{ error: "internal_error" \}, 500\)/, "internal errors must not leak exception details");
 assert.match(migration, /CREATE TABLE IF NOT EXISTS api_rate_limits/, "rate-limit migration missing");
+assert.match(source, /request\.body\.getReader\(\)/, "request bodies must be read with a bounded stream");
+assert.match(source, /total > maxBytes/, "streaming body size must be enforced before buffering");
+assert.match(source, /invalid_import_manifest/, "import manifest validation missing");
+assert.match(source, /chunk_out_of_range/, "import chunks must stay within declared item counts");
+assert.match(source, /statuses: 50000/, "status import upper bound missing");
+assert.match(source, /async scheduled\(/, "rate-limit cleanup scheduled handler missing");
+assert.match(source, /DELETE FROM api_rate_limits WHERE window_start < \?/, "stale rate-limit buckets must be cleaned");
+assert.match(source, /AbortSignal\.timeout\(10000\)/, "OAuth request timeout missing");
+assert.match(source, /AbortSignal\.timeout\(15000\)/, "FCM send timeout missing");
+assert.match(source, /invalid_segment/, "admin push segment must be constrained");
+
 console.log("STORYK security regression checks passed.");
