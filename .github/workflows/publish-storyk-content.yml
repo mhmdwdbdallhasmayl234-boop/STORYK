@@ -2,6 +2,12 @@ name: Publish STORYK Content Without Android Build
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-storyk-content.yml'
+      - 'cloudflare/worker/content/new-statuses-2026-12.zlib.b64'
+      - 'cloudflare/worker/scripts/merge-new-statuses.mjs'
 
 permissions:
   contents: read
