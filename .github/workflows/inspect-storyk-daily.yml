@@ -1,0 +1,31 @@
+name: Inspect STORYK Daily Card Source
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/inspect-storyk-daily.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect bundled daily-card data without publishing
+        run: |
+          set -euo pipefail
+          unzip -q STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
+          node <<'NODE'
+          const fs = require('fs');
+          const p = 'storyk_native/app/src/main/assets/storyk_data.json';
+          const d = JSON.parse(fs.readFileSync(p, 'utf8'));
+          console.log('TOP_LEVEL_KEYS=' + JSON.stringify(Object.keys(d)));
+          for (const [k,v] of Object.entries(d)) {
+            if (/daily|featured|today|special/i.test(k)) console.log('MATCHING_FIELD=' + k + ' TYPE=' + typeof v + ' VALUE=' + JSON.stringify(v).slice(0,2000));
+          }
+          console.log('CATEGORY_DAILY=' + JSON.stringify((d.categories||[]).filter(x => /daily|يومي|يوميه/i.test(JSON.stringify(x)))));
+          console.log('STATUS_SAMPLE=' + JSON.stringify((d.statuses||[]).slice(0,2)));
+          NODE
