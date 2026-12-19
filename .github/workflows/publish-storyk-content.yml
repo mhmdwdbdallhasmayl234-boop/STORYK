@@ -46,3 +46,30 @@ jobs:
           test -n "$STORYK_ADMIN_TOKEN"
           node scripts/publish-content.mjs ../../storyk_native/app/src/main/assets/storyk_data.json "$API_BASE" "$STORYK_ADMIN_TOKEN"
           curl -fsS "$API_BASE/api/v1/health"
+
+      - name: Verify the 300 additions and notify STORYK users
+        working-directory: cloudflare/worker
+        env:
+          STORYK_ADMIN_TOKEN: ${{ secrets.STORYK_ADMIN_TOKEN }}
+          API_BASE: "https://storyk-api.mhmdwdbdallhasmayl234.workers.dev"
+        run: |
+          set -euo pipefail
+          curl -fsS "$API_BASE/api/v1/bootstrap" -o /tmp/storyk-bootstrap.json
+          node -e '
+            const d = require("/tmp/storyk-bootstrap.json");
+            const ids = new Set(d.statuses.map(x => x.id));
+            const missing = [];
+            for (let id = 40011; id <= 40310; id++) if (!ids.has(id)) missing.push(id);
+            if (d.statuses.length !== 4670 || d.photoStatuses.length !== 1210 ||
+                d.categories.length !== 15 || missing.length) {
+              throw new Error(JSON.stringify({statuses:d.statuses.length,photos:d.photoStatuses.length,categories:d.categories.length,missing:missing.length}));
+            }
+            if (!d.categories.some(x => x.id === "pride") || !d.categories.some(x => x.id === "short")) {
+              throw new Error("New categories are missing from remote content.");
+            }
+            console.log(JSON.stringify({verified:true,statuses:d.statuses.length,newStatuses:300,photos:d.photoStatuses.length,categories:d.categories.length}));
+          '
+          curl -fsS -X POST "$API_BASE/api/v1/admin/notifications/send" \
+            -H "authorization: Bearer $STORYK_ADMIN_TOKEN" \
+            -H "content-type: application/json" \
+            --data '{"title":"حالات جديدة في استوريك","body":"أُضيفت 300 حالة جديدة إلى استوريك. افتح التطبيق واكتشف الحالات الجديدة!","segment":"all"}'
