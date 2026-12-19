@@ -1,3 +1,4 @@
+// Validated additive merge for the December 2026 content batch.
 import fs from "node:fs/promises";
 import { inflateSync } from "node:zlib";
 
