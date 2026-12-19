@@ -24,6 +24,12 @@ jobs:
           unzip -q STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
           test -f storyk_native/app/src/main/assets/storyk_data.json
 
+      - name: Merge 300 new statuses without removing existing content
+        working-directory: cloudflare/worker
+        run: |
+          set -euo pipefail
+          node scripts/merge-new-statuses.mjs ../../storyk_native/app/src/main/assets/storyk_data.json content/new-statuses-2026-12.zlib.b64
+
       - name: Publish content to Cloudflare and notify about newly added statuses
         working-directory: cloudflare/worker
         env:
