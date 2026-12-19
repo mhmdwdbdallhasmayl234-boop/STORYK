@@ -1,5 +1,6 @@
 name: Inspect STORYK native and web sources
-# Source inspection refresh: 2026-12-11
+# Source inspection refresh: 2026-12-19
+# Re-run source extraction to inspect bundled content before safe remote update.
 
 on:
   workflow_dispatch:
