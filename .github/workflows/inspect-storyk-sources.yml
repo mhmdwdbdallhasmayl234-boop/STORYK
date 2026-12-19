@@ -44,6 +44,20 @@ jobs:
           if webzip.exists():
               copy_selected(webzip, review / "web", {".html", ".css", ".js", ".json"},
                             ("/node_modules/", "/dist/"))
+          import json
+          data_path = review / "native/storyk_native/app/src/main/assets/storyk_data.json"
+          data = json.loads(data_path.read_text(encoding="utf-8"))
+          print("STORYK_CONTENT_SUMMARY_BEGIN")
+          print(json.dumps({
+              "version": data.get("version"),
+              "counts": {k: len(data.get(k, [])) for k in ("categories", "statuses", "photoStatuses")},
+              "categories": data.get("categories", []),
+              "status_fields": list(data.get("statuses", [{}])[0].keys()) if data.get("statuses") else [],
+              "status_samples": data.get("statuses", [])[:4],
+              "max_status_id": max((x.get("id", -1) for x in data.get("statuses", []) if isinstance(x.get("id"), int)), default=-1),
+              "max_photo_id": max((x.get("id", -1) for x in data.get("photoStatuses", []) if isinstance(x.get("id"), int)), default=-1)
+          }, ensure_ascii=False))
+          print("STORYK_CONTENT_SUMMARY_END")
           shutil.copy2(root / "README-AR.md", review / "README-AR.md")
           shutil.copy2(root / "android-patches/apply-ui-patch.py", review / "apply-ui-patch.py")
           with ZipFile(root / "STORYK-source-review.zip", "w") as out:
