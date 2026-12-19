@@ -18,6 +18,10 @@ on:
         type: choice
         options:
           - all
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/send-storyk-announcement.yml'
 
 permissions:
   contents: read
@@ -30,9 +34,9 @@ jobs:
       - name: Send announcement to STORYK devices
         env:
           ADMIN_TOKEN: ${{ secrets.STORYK_ADMIN_TOKEN }}
-          TITLE: ${{ inputs.title }}
-          BODY: ${{ inputs.body }}
-          SEGMENT: ${{ inputs.segment }}
+          TITLE: ${{ inputs.title || '🇸🇩 19 ديسمبر.. ذكرى الاستقلال من داخل البرلمان' }}
+          BODY: ${{ inputs.body || 'في مثل هذا اليوم من عام 1955، أعلن البرلمان السوداني استقلال السودان بإرادة وطنية. ذكرى خالدة في تاريخ وطننا. دام السودان حراً عزيزاً، وكل عام وشعبه بخير. 🇸🇩❤️' }}
+          SEGMENT: ${{ inputs.segment || 'all' }}
         run: |
           set -euo pipefail
           test -n "$ADMIN_TOKEN"
