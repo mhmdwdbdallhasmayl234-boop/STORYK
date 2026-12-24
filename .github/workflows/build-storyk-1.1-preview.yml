@@ -1,12 +1,12 @@
-name: Build STORYK 1.1.0 Preview APK
+name: Build STORYK Native APK (Safe Preview)
 
 on:
-  workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - 'STORYK-UPDATE-1.1.0-SOURCE.zip'
+      - 'STORYK-ANDROID-NATIVE-V24-VALIDATED.zip'
       - '.github/workflows/build-storyk-1.1-preview.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -29,34 +29,33 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Verify and extract supplied source
+      - name: Verify and extract existing native source
         run: |
-          test -s STORYK-UPDATE-1.1.0-SOURCE.zip
-          unzip -t STORYK-UPDATE-1.1.0-SOURCE.zip
-          mkdir -p /tmp/storyk-1.1.0
-          unzip -q STORYK-UPDATE-1.1.0-SOURCE.zip -d /tmp/storyk-1.1.0
-          test -f /tmp/storyk-1.1.0/storyk_v27/settings.gradle.kts
-          test -f /tmp/storyk-1.1.0/storyk_v27/app/src/main/java/com/storyk/app/MainActivity.kt
+          test -s STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
+          unzip -t STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
+          unzip -q STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
+          test -f storyk_native/settings.gradle.kts
+          test -f storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
 
       - name: Validate bundled content
-        working-directory: /tmp/storyk-1.1.0/storyk_v27
+        working-directory: storyk_native
         run: python3 scripts/validate_assets.py
 
-      - name: Build debug APK
-        working-directory: /tmp/storyk-1.1.0/storyk_v27
+      - name: Build debug APK only (no Cloudflare or Firebase deployment)
+        working-directory: storyk_native
         run: gradle --no-daemon clean assembleDebug
 
-      - name: Verify APK exists and package identity
-        working-directory: /tmp/storyk-1.1.0/storyk_v27
+      - name: Verify APK and package identity
+        working-directory: storyk_native
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/aapt" dump badging "$APK" | grep -F "package: name='com.storyk.app'"
 
-      - name: Upload preview APK
+      - name: Upload test APK
         uses: actions/upload-artifact@v4
         with:
-          name: STORYK-1.1.0-DEBUG-APK
-          path: /tmp/storyk-1.1.0/storyk_v27/app/build/outputs/apk/debug/app-debug.apk
+          name: STORYK-NATIVE-BASELINE-DEBUG-APK
+          path: storyk_native/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
