@@ -7,18 +7,7 @@ s = p.read_text(encoding="utf-8")
 anchor = 'items(statuses.filter { it.cat != "mine" }.take(6), key = { "featured-${it.id}" }) { featured ->'
 if s.count(anchor) != 1:
     raise SystemExit(f"Expected one home featured feed, found {s.count(anchor)}")
-title = '''item {
-                            Text(
-                                "الحالات المميزة",
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
-                                color = if (darkMode) Color.White else Color(0xFFE4C477),
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 20.sp,
-                                textAlign = TextAlign.Right
-                            )
-                        }
-                        '''
-s = s.replace(anchor, title + anchor.replace(".take(6)", ".take(12)"), 1)
+s = s.replace(anchor, anchor.replace(".take(6)", ".take(12)"), 1)
 
 # Remove the saved-status shortcut card from the Categories page; it belongs outside category feeds.
 marker = 'Text("حالاتي المحفوظة"'
