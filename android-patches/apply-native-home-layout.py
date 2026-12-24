@@ -71,7 +71,23 @@ home='''                } else if (page == "statuses" && selected == "all" && !s
                                 Column(Modifier.fillMaxWidth().padding(14.dp)) {
                                     Text(featured.text, modifier = Modifier.fillMaxWidth(), color = if (darkMode) Color.White else Ink,
                                         fontSize = 15.sp, lineHeight = 24.sp, textAlign = TextAlign.Right)
-                                    Text("اقرأ الحالة ←", modifier = Modifier.fillMaxWidth(), color = Mint, fontSize = 11.sp, textAlign = TextAlign.Start, fontWeight = FontWeight.Bold)
+                                    val featuredLiked = favorites.contains(featured.id.toString())
+                                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        TextButton(onClick = {
+                                            val clipboard = android.content.ClipData.newPlainText("STORYK", featured.text)
+                                            (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(clipboard)
+                                            Toast.makeText(context, "تم نسخ الحالة", Toast.LENGTH_SHORT).show()
+                                        }) { Text("نسخ", color = Color(0xFF2EAD68)) }
+                                        TextButton(onClick = {
+                                            if (featuredLiked) favorites.remove(featured.id.toString()) else favorites.add(featured.id.toString())
+                                            onFavoritesChanged(favorites.toSet())
+                                            Toast.makeText(context, if (featuredLiked) "أزيلت من المفضلة" else "أضيفت للمفضلة", Toast.LENGTH_SHORT).show()
+                                        }) { Icon(if (featuredLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder, contentDescription = "المفضلة", tint = Color(0xFFE34D68)); Text(" مفضلة", color = Color(0xFFE34D68)) }
+                                        TextButton(onClick = {
+                                            val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, featured.text + "\\n— استوريك STORYK") }
+                                            context.startActivity(Intent.createChooser(send, "مشاركة الحالة"))
+                                        }) { Icon(Icons.Default.Share, contentDescription = "مشاركة", tint = Color(0xFF2EAD68)); Text(" مشاركة", color = Color(0xFF2EAD68)) }
+                                    }
                                 }
                             }
                         }
