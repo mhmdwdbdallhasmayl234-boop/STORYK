@@ -2,6 +2,9 @@ name: Build STORYK Integrated Update Preview
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build-storyk-integrated-preview.yml'
 
 permissions:
   contents: read
