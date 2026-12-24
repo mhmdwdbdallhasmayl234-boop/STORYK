@@ -31,6 +31,10 @@ jobs:
           test -f storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
           test -f storyk_native/app/src/main/assets/storyk_data.json
 
+      - name: Inspect current home navigation anchors
+        run: |
+          grep -n -E 'page ==|page !=|LazyColumn|NavigationBarItem|rememberLazyListState|الحالات المميزة|تصفح المكتبة|حالاتي المحفوظة' storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt | head -160
+
       - name: Apply final home, content and safety fixes
         run: python3 android-patches/apply-final-home-patch.py
 
