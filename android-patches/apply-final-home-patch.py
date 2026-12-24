@@ -48,7 +48,6 @@ for imp in ("import androidx.compose.foundation.lazy.rememberLazyListState","imp
 once('    var query by remember { mutableStateOf("") }','''    var query by remember { mutableStateOf("") }
     val homeListState = rememberLazyListState()
     val homeCoroutineScope = rememberCoroutineScope()''',"home scroll state")
-once('else LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {','else LazyColumn(state = homeListState, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {',"home list state")
 p.write_text(s,encoding="utf-8")
 # Publish real, separate Ramadan and Friday sections and content to Cloudflare.
 dp=Path("storyk_native/app/src/main/assets/storyk_data.json")
