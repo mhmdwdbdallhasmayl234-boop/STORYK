@@ -71,8 +71,7 @@ home='''                } else if (page == "statuses" && selected == "all" && !s
                                 Column(Modifier.fillMaxWidth().padding(14.dp)) {
                                     Text(featured.text, modifier = Modifier.fillMaxWidth(), color = if (darkMode) Color.White else Ink,
                                         fontSize = 15.sp, lineHeight = 24.sp, textAlign = TextAlign.Right)
-                                    Text("اقرأ الحالة ←", modifier = Modifier.fillMaxWidth(), color = Mint,
-                                        fontSize = 11.sp, textAlign = TextAlign.Start, fontWeight = FontWeight.Bold)
+                                    Text("اقرأ الحالة ←", modifier = Modifier.fillMaxWidth(), color = Mint, fontSize = 11.sp, textAlign = TextAlign.Start, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
