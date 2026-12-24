@@ -1,0 +1,90 @@
+name: Build STORYK Integrated Update Preview
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Extract native Android source
+        run: |
+          test -s STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
+          unzip -t STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
+          unzip -q STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
+          test -f storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
+          test -f storyk_native/app/src/main/assets/storyk_data.json
+
+      - name: Apply final home, content and safety fixes
+        run: python3 android-patches/apply-final-completion-patch.py
+
+      - name: Apply unified single-scroll home
+        run: python3 android-patches/apply-single-scroll-home-patch.py
+
+      - name: Apply featured card actions
+        run: python3 android-patches/apply-final-featured-actions-patch.py
+
+      - name: Validate patched source and content
+        run: |
+          python3 -m py_compile android-patches/apply-final-completion-patch.py android-patches/apply-single-scroll-home-patch.py android-patches/apply-final-featured-actions-patch.py
+          grep -q 'استوديو التصميم' storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
+          grep -q 'الحالات المميزة' storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
+          grep -q 'تصفح المكتبة كاملة' storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          d=json.loads(Path('storyk_native/app/src/main/assets/storyk_data.json').read_text(encoding='utf-8'))
+          assert len(d.get('categories',[])) >= 13
+          assert len(d.get('statuses',[])) >= 4000
+          print('Content check passed:',len(d['categories']),'categories,',len(d['statuses']),'statuses')
+          PY
+
+      - name: Align Java and Kotlin JVM targets
+        working-directory: storyk_native
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p=Path('app/build.gradle.kts')
+          s=p.read_text()
+          block='''compileOptions {
+              sourceCompatibility = JavaVersion.VERSION_17
+              targetCompatibility = JavaVersion.VERSION_17
+          }'''
+          pattern=r'compileOptions\\s*\\{[^}]*\\}'
+          if re.search(pattern,s,flags=re.S):
+              s=re.sub(pattern,lambda m:block,s,count=1,flags=re.S)
+          else:
+              s=s.replace('android {','android {\\n    '+block,1)
+          p.write_text(s)
+          PY
+
+      - name: Build native debug APK
+        working-directory: storyk_native
+        run: gradle --no-daemon clean assembleDebug
+
+      - name: Verify package and APK
+        working-directory: storyk_native
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/aapt" dump badging "$APK" | grep -F "package: name='com.storyk.app'"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: STORYK-INTEGRATED-UPDATE-TEST-APK
+          path: storyk_native/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
