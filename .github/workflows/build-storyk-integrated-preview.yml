@@ -33,7 +33,7 @@ jobs:
 
       - name: Inspect current home navigation anchors
         run: |
-          sed -n '350,560p' storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
+          nl -ba storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt | sed -n '190,350p'
 
       - name: Apply final home, content and safety fixes
         run: python3 android-patches/apply-final-home-patch.py
