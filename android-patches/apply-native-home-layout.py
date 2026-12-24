@@ -64,7 +64,7 @@ home='''                } else if (page == "statuses" && selected == "all" && !s
                                 color = if (darkMode) Color.White else Color(0xFFE4C477), fontWeight = FontWeight.ExtraBold,
                                 fontSize = 19.sp, textAlign = TextAlign.Right)
                         }
-                        items(statuses.filter { it.cat != "mine" }.take(6), key = { "featured-${it.id}" }) { featured ->
+                        items(statuses.filter { it.cat != "mine" }.take(12), key = { "featured-${it.id}" }) { featured ->
                             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
                                 colors = CardDefaults.cardColors(containerColor = if (darkMode) Color(0xFF1B2736) else Color.White),
                                 elevation = CardDefaults.cardElevation(1.dp)) {
