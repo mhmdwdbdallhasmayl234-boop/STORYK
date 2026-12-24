@@ -31,7 +31,7 @@ jobs:
           test -f storyk_native/app/src/main/assets/storyk_data.json
 
       - name: Apply final home, content and safety fixes
-        run: python3 android-patches/apply-final-completion-patch.py
+        run: python3 android-patches/apply-final-home-patch.py
 
       - name: Apply unified single-scroll home
         run: python3 android-patches/apply-single-scroll-home-patch.py
@@ -41,7 +41,7 @@ jobs:
 
       - name: Validate patched source and content
         run: |
-          python3 -m py_compile android-patches/apply-final-completion-patch.py android-patches/apply-single-scroll-home-patch.py android-patches/apply-final-featured-actions-patch.py
+          python3 -m py_compile android-patches/apply-final-home-patch.py android-patches/apply-single-scroll-home-patch.py android-patches/apply-final-featured-actions-patch.py
           grep -q 'استوديو التصميم' storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
           grep -q 'الحالات المميزة' storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
           grep -q 'تصفح المكتبة كاملة' storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
