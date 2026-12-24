@@ -23,28 +23,24 @@ s = s.replace(anchor, title + anchor.replace(".take(6)", ".take(12)"), 1)
 # Remove the saved-status shortcut card from the Categories page; it belongs outside category feeds.
 marker = 'Text("حالاتي المحفوظة"'
 pos = s.find(marker)
-if pos < 0:
-    raise SystemExit("Saved-status shortcut label not found in categories page")
-item_start = s.rfind("                        item {", 0, pos)
-if item_start < 0:
-    raise SystemExit("Could not locate saved-status category item")
-brace = s.find("{", item_start)
-depth = 0
-end = -1
-for i in range(brace, len(s)):
-    if s[i] == "{":
-        depth += 1
-    elif s[i] == "}":
-        depth -= 1
-        if depth == 0:
-            end = i + 1
-            break
-if end < 0:
-    raise SystemExit("Could not isolate saved-status category item")
-s = s[:item_start] + s[end:]
-# Remove the now-unneeded leading blank line if present.
-s = s.replace(") {\n\n                        item {\n                            Text(\"أقسام استوريك\"",
-              ") {\n                        item {\n                            Text(\"أقسام استوريك\"", 1)
+if pos >= 0:
+    item_start = s.rfind("                        item {", 0, pos)
+    if item_start < 0:
+        raise SystemExit("Could not locate saved-status category item")
+    brace = s.find("{", item_start)
+    depth = 0
+    end = -1
+    for i in range(brace, len(s)):
+        if s[i] == "{":
+            depth += 1
+        elif s[i] == "}":
+            depth -= 1
+            if depth == 0:
+                end = i + 1
+                break
+    if end < 0:
+        raise SystemExit("Could not isolate saved-status category item")
+    s = s[:item_start] + s[end:]
 
 # Apply the requested action colors to category cards: copy/share green, favorite red.
 s = s.replace('Text("نسخ", color = Mint)', 'Text("نسخ", color = Color(0xFF2EAD68))', 1)
