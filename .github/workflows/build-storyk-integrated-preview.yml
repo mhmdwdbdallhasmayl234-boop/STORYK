@@ -8,6 +8,7 @@ on:
       - 'android-patches/apply-final-home-patch.py'
       - 'android-patches/apply-native-home-layout.py'
       - 'android-patches/apply-final-featured-actions-patch.py'
+      - 'android-patches/verify-integrated-preview.py'
 
 permissions:
   contents: read
@@ -41,10 +42,8 @@ jobs:
 
       - name: Validate patched source and content
         run: |
-          python3 -m py_compile android-patches/apply-final-home-patch.py android-patches/apply-native-home-layout.py
-          grep -q 'استوديو التصميم' storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
-          grep -q 'الحالات المميزة' storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
-          grep -q 'تصفح المكتبة كاملة' storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
+          python3 -m py_compile android-patches/apply-final-home-patch.py android-patches/apply-native-home-layout.py android-patches/verify-integrated-preview.py
+          python3 android-patches/verify-integrated-preview.py
           python3 - <<'PY'
           import json
           from pathlib import Path
