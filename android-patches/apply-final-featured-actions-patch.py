@@ -79,7 +79,7 @@ s = s.replace(read_line, actions, 1)
 
 # The title must remain a home-only heading and the featured list must remain daily-rotating.
 home_start = s.find('} else if (page == "statuses" && selected == "all" && !showFavorites) {')
-home_end = s.find('} else {\n                if (selected != "all" && !showFavorites)', home_start)
+home_end = s.find('} else {\n                Column(Modifier.fillMaxWidth().background(Ink)', home_start)
 if home_start < 0 or home_end < 0:
     raise SystemExit("Could not isolate home content branch")
 home = s[home_start:home_end]
