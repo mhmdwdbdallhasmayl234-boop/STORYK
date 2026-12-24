@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/build-storyk-integrated-preview.yml'
       - 'android-patches/apply-final-home-patch.py'
+      - 'android-patches/apply-native-home-layout.py'
 
 permissions:
   contents: read
@@ -31,22 +32,18 @@ jobs:
           test -f storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
           test -f storyk_native/app/src/main/assets/storyk_data.json
 
-      - name: Inspect current home navigation anchors
-        run: |
-          nl -ba storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt | sed -n '255,345p'
-
       - name: Apply final home, content and safety fixes
         run: python3 android-patches/apply-final-home-patch.py
 
-      - name: Apply unified single-scroll home
-        run: python3 android-patches/apply-single-scroll-home-patch.py
+      - name: Apply native single-scroll home layout
+        run: python3 android-patches/apply-native-home-layout.py
 
       - name: Apply featured card actions
         run: python3 android-patches/apply-final-featured-actions-patch.py
 
       - name: Validate patched source and content
         run: |
-          python3 -m py_compile android-patches/apply-final-home-patch.py android-patches/apply-single-scroll-home-patch.py android-patches/apply-final-featured-actions-patch.py
+          python3 -m py_compile android-patches/apply-final-home-patch.py android-patches/apply-native-home-layout.py android-patches/apply-final-featured-actions-patch.py
           grep -q 'استوديو التصميم' storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
           grep -q 'الحالات المميزة' storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
           grep -q 'تصفح المكتبة كاملة' storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
