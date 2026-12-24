@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - '.github/workflows/build-storyk-integrated-preview.yml'
+      - 'android-patches/apply-final-home-patch.py'
 
 permissions:
   contents: read
