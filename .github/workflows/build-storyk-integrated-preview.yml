@@ -39,12 +39,9 @@ jobs:
       - name: Apply native single-scroll home layout
         run: python3 android-patches/apply-native-home-layout.py
 
-      - name: Apply featured card actions
-        run: python3 android-patches/apply-final-featured-actions-patch.py
-
       - name: Validate patched source and content
         run: |
-          python3 -m py_compile android-patches/apply-final-home-patch.py android-patches/apply-native-home-layout.py android-patches/apply-final-featured-actions-patch.py
+          python3 -m py_compile android-patches/apply-final-home-patch.py android-patches/apply-native-home-layout.py
           grep -q 'استوديو التصميم' storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
           grep -q 'الحالات المميزة' storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
           grep -q 'تصفح المكتبة كاملة' storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
