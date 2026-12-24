@@ -7,6 +7,7 @@ on:
       - '.github/workflows/build-storyk-integrated-preview.yml'
       - 'android-patches/apply-final-home-patch.py'
       - 'android-patches/apply-native-home-layout.py'
+      - 'android-patches/apply-final-featured-actions-patch.py'
 
 permissions:
   contents: read
