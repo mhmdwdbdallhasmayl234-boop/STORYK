@@ -1,1 +1,1 @@
-Trigger a fresh isolated STORYK preview build. No production files or user data changed.
+Build the agreed native STORYK home and studio gallery preview.
