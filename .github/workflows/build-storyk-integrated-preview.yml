@@ -1,13 +1,13 @@
-name: Build STORYK Integrated Update Preview
+name: Build STORYK Agreed Update Preview
 
 on:
   workflow_dispatch:
   push:
+    branches:
+      - storyk-agreed-update-preview
     paths:
       - '.github/workflows/build-storyk-integrated-preview.yml'
-      - 'android-patches/apply-final-home-patch.py'
-      - 'android-patches/apply-native-home-layout.py'
-      - 'android-patches/apply-final-featured-actions-patch.py'
+      - 'android-patches/apply-agreed-violet-home.py'
       - 'android-patches/verify-integrated-preview.py'
 
 permissions:
@@ -25,34 +25,19 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-
-      - name: Extract native Android source
+      - name: Extract original native Android source
         run: |
           test -s STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
           unzip -t STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
           unzip -q STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
           test -f storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
           test -f storyk_native/app/src/main/assets/storyk_data.json
-
-      - name: Apply final home, content and safety fixes
-        run: python3 android-patches/apply-final-home-patch.py
-
-      - name: Apply native single-scroll home layout
-        run: python3 android-patches/apply-native-home-layout.py
-
-      - name: Validate patched source and content
+      - name: Apply only the agreed home update
+        run: python3 android-patches/apply-agreed-violet-home.py
+      - name: Verify source and preserve original content
         run: |
-          python3 -m py_compile android-patches/apply-final-home-patch.py android-patches/apply-native-home-layout.py android-patches/verify-integrated-preview.py
+          python3 -m py_compile android-patches/apply-agreed-violet-home.py android-patches/verify-integrated-preview.py
           python3 android-patches/verify-integrated-preview.py
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-          d=json.loads(Path('storyk_native/app/src/main/assets/storyk_data.json').read_text(encoding='utf-8'))
-          assert len(d.get('categories',[])) >= 13
-          assert len(d.get('statuses',[])) >= 4000
-          print('Content check passed:',len(d['categories']),'categories,',len(d['statuses']),'statuses')
-          PY
-
       - name: Align Java and Kotlin JVM targets
         working-directory: storyk_native
         run: |
@@ -65,28 +50,25 @@ jobs:
               sourceCompatibility = JavaVersion.VERSION_17
               targetCompatibility = JavaVersion.VERSION_17
           }'''
-          pattern=r'compileOptions\s*\{[^}]*\}'
+          pattern=r'compileOptions\\s*\\{[^}]*\\}'
           if re.search(pattern,s,flags=re.S):
               s=re.sub(pattern,lambda m:block,s,count=1,flags=re.S)
           else:
-              s=s.replace('android {','android {\n    '+block,1)
+              s=s.replace('android {','android {\\n    '+block,1)
           p.write_text(s)
           PY
-
       - name: Build native debug APK
         working-directory: storyk_native
         run: gradle --no-daemon clean assembleDebug
-
       - name: Verify package and APK
         working-directory: storyk_native
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
           "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/aapt" dump badging "$APK" | grep -F "package: name='com.storyk.app'"
-
       - uses: actions/upload-artifact@v4
         with:
-          name: STORYK-INTEGRATED-UPDATE-TEST-APK
+          name: STORYK-AGREED-UPDATE-PREVIEW-APK
           path: storyk_native/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
