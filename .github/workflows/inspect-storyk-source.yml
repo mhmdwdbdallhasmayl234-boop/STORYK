@@ -1,0 +1,31 @@
+name: Inspect STORYK Native Source (Preview Only)
+
+on:
+  push:
+    branches:
+      - storyk-agreed-update-preview
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract original source archive
+        run: |
+          unzip -q STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
+          test -s storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
+          mkdir -p source-inspection
+          cp storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt source-inspection/MainActivity.kt
+          cp storyk_native/app/src/main/assets/storyk_data.json source-inspection/storyk_data.json
+          cp storyk_native/app/build.gradle.kts source-inspection/app-build.gradle.kts
+          wc -l source-inspection/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: STORYK-NATIVE-SOURCE-INSPECTION
+          path: source-inspection/
+          if-no-files-found: error
+          retention-days: 3
