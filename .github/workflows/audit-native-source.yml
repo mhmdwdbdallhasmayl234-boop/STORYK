@@ -1,0 +1,43 @@
+name: STORYK Native Source Audit
+on:
+  push:
+    paths:
+      - '.github/workflows/audit-native-source.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate and package original native source without applying patches
+        run: |
+          set -euo pipefail
+          test -s STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
+          unzip -t STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
+          mkdir -p audit-output
+          unzip -q STORYK-ANDROID-NATIVE-V24-VALIDATED.zip -d audit-output
+          test -f audit-output/storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
+          test -f audit-output/storyk_native/app/src/main/assets/storyk_data.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          root=Path('audit-output/storyk_native')
+          source=root/'app/src/main/java/com/storyk/app/MainActivity.kt'
+          data=root/'app/src/main/assets/storyk_data.json'
+          text=source.read_text(encoding='utf-8')
+          obj=json.loads(data.read_text(encoding='utf-8'))
+          print('MainActivity.kt chars:',len(text))
+          print('Categories:',len(obj.get('categories',[])))
+          print('Statuses:',len(obj.get('statuses',[])))
+          print('Images:',len(list((root/'app/src/main/assets').glob('*'))))
+          PY
+          cd audit-output
+          zip -qr ../STORYK-NATIVE-SOURCE-AUDIT.zip storyk_native
+      - uses: actions/upload-artifact@v4
+        with:
+          name: STORYK-NATIVE-SOURCE-AUDIT
+          path: STORYK-NATIVE-SOURCE-AUDIT.zip
+          if-no-files-found: error
+          retention-days: 7
