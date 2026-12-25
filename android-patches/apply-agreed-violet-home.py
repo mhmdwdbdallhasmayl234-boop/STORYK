@@ -62,6 +62,6 @@ replace_once(anchor,anchor+'''
 # Give the daily card a warm light-gold tint while preserving dark mode.
 replace_once('else Color(0xFFE4F1EC)', 'else Color(0xFFF4EBD8)', "daily card")
 # Ensure the home subtitle matches the approved product tagline.
-replace_once('Text("حالات تعبّر عنك"', 'Text("كل حالة بتحكي حكاية"', "tagline")
+replace_once('"statuses" -> "حالات تعبّر عنك"', '"statuses" -> "كل حالة بتحكي حكاية"', "tagline")
 p.write_text(s,encoding="utf-8")
 print("PASS: STORYK violet/gold home styling, studio/writer shortcuts, five bottom destinations.")
