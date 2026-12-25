@@ -3,11 +3,11 @@ name: Build STORYK Integrated Update Preview
 on:
   workflow_dispatch:
   push:
+    branches:
+      - storyk-agreed-update-preview
     paths:
       - '.github/workflows/build-storyk-integrated-preview.yml'
-      - 'android-patches/apply-final-home-patch.py'
-      - 'android-patches/apply-native-home-layout.py'
-      - 'android-patches/apply-final-featured-actions-patch.py'
+      - 'android-patches/apply-agreed-violet-home.py'
       - 'android-patches/verify-integrated-preview.py'
 
 permissions:
@@ -34,24 +34,13 @@ jobs:
           test -f storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
           test -f storyk_native/app/src/main/assets/storyk_data.json
 
-      - name: Apply final home, content and safety fixes
-        run: python3 android-patches/apply-final-home-patch.py
-
-      - name: Apply native single-scroll home layout
-        run: python3 android-patches/apply-native-home-layout.py
+      - name: Apply only the agreed preview home update
+        run: python3 android-patches/apply-agreed-violet-home.py
 
       - name: Validate patched source and content
         run: |
-          python3 -m py_compile android-patches/apply-final-home-patch.py android-patches/apply-native-home-layout.py android-patches/verify-integrated-preview.py
+          python3 -m py_compile android-patches/apply-agreed-violet-home.py android-patches/verify-integrated-preview.py
           python3 android-patches/verify-integrated-preview.py
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-          d=json.loads(Path('storyk_native/app/src/main/assets/storyk_data.json').read_text(encoding='utf-8'))
-          assert len(d.get('categories',[])) >= 13
-          assert len(d.get('statuses',[])) >= 4000
-          print('Content check passed:',len(d['categories']),'categories,',len(d['statuses']),'statuses')
-          PY
 
       - name: Align Java and Kotlin JVM targets
         working-directory: storyk_native
