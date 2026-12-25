@@ -1,1 +1,1 @@
-Build the agreed native STORYK home and studio gallery preview.
+Retry build after correcting the exact source patch anchor.
