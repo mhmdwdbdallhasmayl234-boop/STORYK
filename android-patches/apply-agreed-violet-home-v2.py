@@ -5,7 +5,7 @@ s=s.replace('private val Ink = Color(0xFF101827)\nprivate val Mint = Color(0xFF1
 s=s.replace('import androidx.compose.material.icons.filled.Share', 'import androidx.compose.material.icons.filled.Share\nimport androidx.compose.material.icons.filled.Settings')
 s=s.replace('lightColorScheme(primary = Mint, background = Surface, surface = Color.White)', 'lightColorScheme(primary = Violet, background = Surface, surface = Color.White)')
 s=s.replace('containerColor = Ink))','containerColor = Violet))')
-old='''                NavigationBarItem(selected = page == "writer", onClick = { page = "writer"; showFavorites = false }, icon = { Icon(Icons.Default.Share, null) }, label = { Text("اكتب لي") })
+old='''                NavigationBarItem(selected = showFavorites && page == "statuses", onClick = { page = "statuses"; selected = "all"; showFavorites = true }, icon = { Icon(Icons.Default.Favorite, null) }, label = { Text("المفضلة") })
             }'''
 new='''                NavigationBarItem(selected = page == "writer", onClick = { page = "writer"; showFavorites = false }, icon = { Icon(Icons.Default.Share, null) }, label = { Text("اكتب لي") })
                 NavigationBarItem(selected = page == "settings", onClick = { page = "settings"; showFavorites = false }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("الإعدادات") })
@@ -59,7 +59,10 @@ s=s.replace(anchor,replace)
 anchor='''                    Text("استوديو التصميم", modifier = Modifier.padding(start = 16.dp, top = 14.dp), color = if (darkMode) Color.White else Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     OutlinedTextField'''
 replace='''                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("استوديو التصميم", color = if (darkMode) Color.White else Ink, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                        Column {
+                            Text("استوديو التصميم", color = if (darkMode) Color.White else Ink, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                            Text("مساحة مستقلة لإنشاء تصاميمك — لا تحتاج إلى الذكاء الاصطناعي", color = Color.Gray, fontSize = 11.sp)
+                        }
                         OutlinedButton(onClick = { page = "saved_designs" }) { Text("معرض تصاميمي") }
                     }
                     OutlinedTextField'''
