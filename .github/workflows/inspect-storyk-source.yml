@@ -14,16 +14,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Extract original source archive
+      - name: Extract original native Android project
         run: |
+          test -s STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
+          unzip -t STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
           unzip -q STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
           test -s storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
+          test -s storyk_native/app/src/main/assets/storyk_data.json
+          test -s storyk_native/app/build.gradle.kts
           mkdir -p source-inspection
           cp storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt source-inspection/MainActivity.kt
           cp storyk_native/app/src/main/assets/storyk_data.json source-inspection/storyk_data.json
           cp storyk_native/app/build.gradle.kts source-inspection/app-build.gradle.kts
+          find storyk_native -maxdepth 3 -type f | sort > source-inspection/project-files.txt
           wc -l source-inspection/*
-      - uses: actions/upload-artifact@v4
+      - name: Upload complete native project for controlled editing
+        uses: actions/upload-artifact@v4
+        with:
+          name: STORYK-NATIVE-FULL-PROJECT
+          path: storyk_native/
+          if-no-files-found: error
+          retention-days: 1
+      - name: Upload source inspection
+        uses: actions/upload-artifact@v4
         with:
           name: STORYK-NATIVE-SOURCE-INSPECTION
           path: source-inspection/
