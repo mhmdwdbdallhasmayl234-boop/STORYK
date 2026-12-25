@@ -29,10 +29,10 @@ jobs:
           test -f storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
           test -f storyk_native/app/src/main/assets/storyk_data.json
       - name: Apply only the agreed home update
-        run: python3 android-patches/apply-agreed-violet-home.py
+        run: python3 android-patches/apply-agreed-violet-home-v2.py
       - name: Verify source and preserve original content
         run: |
-          python3 -m py_compile android-patches/apply-agreed-violet-home.py android-patches/verify-integrated-preview.py
+          python3 -m py_compile android-patches/apply-agreed-violet-home-v2.py android-patches/verify-integrated-preview.py
           python3 android-patches/verify-integrated-preview.py
       - name: Align Java and Kotlin JVM targets
         working-directory: storyk_native
