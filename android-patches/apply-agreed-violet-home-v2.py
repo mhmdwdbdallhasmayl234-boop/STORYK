@@ -76,7 +76,7 @@ new='''                    Button(onClick = {
 assert old in s
 s=s.replace(old,new)
 start='''                } else {
-                Column(Modifier.fillMaxWidth().background(Ink).padding(start = 18.dp),'''
+                Column(Modifier.fillMaxWidth().background(Ink).padding(start = 18.dp, end = 18.dp, bottom = 16.dp, top = 2.dp)) {'''
 idx=s.find(start)
 assert idx!=-1
 end_marker='''                }
