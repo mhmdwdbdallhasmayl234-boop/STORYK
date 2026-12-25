@@ -28,16 +28,6 @@ jobs:
           unzip -q STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
           test -f storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
           test -f storyk_native/app/src/main/assets/storyk_data.json
-      - name: Export untouched source for accurate implementation
-        run: |
-          mkdir -p /tmp/storyk-source
-          cp storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt /tmp/storyk-source/MainActivity.kt
-          cp storyk_native/app/src/main/assets/storyk_data.json /tmp/storyk-source/storyk_data.json
-      - uses: actions/upload-artifact@v4
-        with:
-          name: STORYK-ORIGINAL-SOURCE-INSPECTION
-          path: /tmp/storyk-source/*
-          retention-days: 2
       - name: Apply only the agreed home update
         run: python3 android-patches/apply-agreed-violet-home.py
       - name: Verify source and preserve original content
