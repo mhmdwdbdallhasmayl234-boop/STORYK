@@ -61,6 +61,13 @@ replace_once(anchor,anchor+'''
                 NavigationBarItem(selected = page == "settings", onClick = { page = "settings"; showFavorites = false }, icon = { Text("⚙") }, label = { Text("الإعدادات") })''',"fifth navigation item")
 # Give the daily card a warm light-gold tint while preserving dark mode.
 replace_once('else Color(0xFFE4F1EC)', 'else Color(0xFFF4EBD8)', "daily card")
+# Keep title and action labels readable on the new light top bar.
+replace_once('Text("استوريك", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 23.sp)',
+             'Text("استوريك", color = if (darkMode) Color.White else Color(0xFF392B50), fontWeight = FontWeight.Bold, fontSize = 23.sp)',
+             "top bar title contrast")
+replace_once('}, color = Color(0xFFB9C8D5), fontSize = 12.sp)',
+             '}, color = if (darkMode) Color(0xFFB9C8D5) else Color(0xFF756782), fontSize = 12.sp)',
+             "top bar subtitle contrast")
 # Ensure the home subtitle matches the approved product tagline.
 replace_once('"statuses" -> "حالات تعبّر عنك"', '"statuses" -> "كل حالة بتحكي حكاية"', "tagline")
 p.write_text(s,encoding="utf-8")
