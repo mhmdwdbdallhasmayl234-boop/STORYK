@@ -1,5 +1,5 @@
 from pathlib import Path
-p=Path("app/src/main/java/com/storyk/app/MainActivity.kt")
+p=Path("storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt")
 s=p.read_text()
 s=s.replace('private val Ink = Color(0xFF101827)\nprivate val Mint = Color(0xFF16A085)\nprivate val Surface = Color(0xFFF3F6F8)', 'private val Ink = Color(0xFF302044)\nprivate val Mint = Color(0xFF8B5AA8)\nprivate val Surface = Color(0xFFF7F1FA)\nprivate val Violet = Color(0xFF70428B)\nprivate val Gold = Color(0xFFD6AD63)')
 s=s.replace('import androidx.compose.material.icons.filled.Share', 'import androidx.compose.material.icons.filled.Share\nimport androidx.compose.material.icons.filled.Settings')
