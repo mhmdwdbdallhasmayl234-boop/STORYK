@@ -72,3 +72,5 @@ replace_once('}, color = Color(0xFFB9C8D5), fontSize = 12.sp)',
 replace_once('"statuses" -> "حالات تعبّر عنك"', '"statuses" -> "كل حالة بتحكي حكاية"', "tagline")
 p.write_text(s,encoding="utf-8")
 print("PASS: STORYK violet/gold home styling, studio/writer shortcuts, five bottom destinations.")
+
+# Preview build trigger: isolated workflow configuration is enabled on the default branch.
