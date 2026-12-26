@@ -74,6 +74,19 @@ jobs:
               s=s.replace('android {','android {\n    '+block,1)
           p.write_text(s)
           PY
+      - name: Isolate preview package from published STORYK
+        working-directory: storyk_native
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('app/build.gradle.kts')
+          s=p.read_text()
+          assert 'applicationId = "com.storyk.app"' in s
+          p.write_text(s.replace('applicationId = "com.storyk.app"','applicationId = "com.storyk.app.preview"',1))
+          m=Path('app/src/main/AndroidManifest.xml')
+          ms=m.read_text().replace('android:label="استوريك"','android:label="استوريك - تجريبي"',1)
+          m.write_text(ms)
+          PY
       - name: Build native debug APK
         working-directory: storyk_native
         run: gradle --no-daemon clean assembleDebug
@@ -82,7 +95,7 @@ jobs:
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/aapt" dump badging "$APK" | grep -F "package: name='com.storyk.app'"
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/aapt" dump badging "$APK" | grep -F "package: name='com.storyk.app.preview'"
           sha256sum "$APK"
           ls -lh "$APK"
       - uses: actions/upload-artifact@v4
