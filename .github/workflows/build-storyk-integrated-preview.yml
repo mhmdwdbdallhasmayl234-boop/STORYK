@@ -1,4 +1,4 @@
-name: Build STORYK Agreed Update Preview
+name: Build STORYK V30 Integrated Test APK
 
 on:
   workflow_dispatch:
@@ -21,19 +21,40 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Extract original native Android source
+      - name: Extract validated native project and data
         run: |
           test -s STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
           unzip -t STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
           unzip -q STORYK-ANDROID-NATIVE-V24-VALIDATED.zip
-          test -f storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
           test -f storyk_native/app/src/main/assets/storyk_data.json
-      - name: Apply only the agreed home update
-        run: python3 android-patches/apply-agreed-violet-home-v2.py
-      - name: Verify source and preserve original content
+      - name: Restore verified V29 multilayer studio source
         run: |
-          python3 -m py_compile android-patches/apply-agreed-violet-home-v2.py android-patches/verify-integrated-preview.py
-          python3 android-patches/verify-integrated-preview.py
+          base64 -d android-patches/storyk-v29-main.kt.gz.b64 | gzip -dc > storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
+          test -s storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
+          grep -q 'data class StudioTextLayer' storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
+          grep -q 'الحد الأقصى 10 طبقات نصية' storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt
+      - name: Apply agreed V30 violet home and design gallery
+        run: |
+          base64 -d android-patches/apply-v30.py.gz.b64 | gzip -dc > /tmp/apply-v30.py
+          python3 -m py_compile /tmp/apply-v30.py
+          python3 /tmp/apply-v30.py
+      - name: Verify integrated source and unchanged content
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path('storyk_native/app/src/main/java/com/storyk/app/MainActivity.kt')
+          s=p.read_text()
+          assert 'saved_designs_v30' in s
+          assert 'fun restoreDesign' in s
+          assert 'NavigationBarItem(selected = page == "settings"' in s
+          assert 'الحالات اليومية' in s and 'الحالات المميزة' in s and 'تصفّح الأقسام' in s
+          assert 'استوديو مستقل' in s and 'الحد الأقصى 10 طبقات نصية' in s
+          assert s.count('NavigationBarItem(') == 5
+          data=json.loads(Path('storyk_native/app/src/main/assets/storyk_data.json').read_text())
+          assert len(data['statuses']) >= 4000
+          print('Verified native source; statuses:',len(data['statuses']),'photos:',len(data.get('photoStatuses',[])))
+          PY
       - name: Align Java and Kotlin JVM targets
         working-directory: storyk_native
         run: |
@@ -62,9 +83,11 @@ jobs:
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
           "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/aapt" dump badging "$APK" | grep -F "package: name='com.storyk.app'"
+          sha256sum "$APK"
+          ls -lh "$APK"
       - uses: actions/upload-artifact@v4
         with:
-          name: STORYK-AGREED-UPDATE-PREVIEW-APK
+          name: STORYK-V30-AGREED-TEST-APK
           path: storyk_native/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
