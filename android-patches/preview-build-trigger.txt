@@ -1,1 +1,1 @@
-V30 rebuild: verified chunked patch payload and closing scope fix.
+V30 isolated package rebuild: com.storyk.app.preview.
