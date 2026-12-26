@@ -1,1 +1,1 @@
-Retry build after correcting the exact source patch anchor.
+V30 retry: studio editor anchor corrected; rebuild native APK.
